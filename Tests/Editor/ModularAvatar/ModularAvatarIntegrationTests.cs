@@ -130,5 +130,80 @@ namespace Sebanne.ExParamManager.Editor.ModularAvatar.Tests
 
             Assert.IsFalse(desc.expressionParameters.parameters.Any(p => p.name == "KeepTarget"));
         }
+
+        [Test]
+        public void ExMenuTreeBuilder_BuildsVirtualMenuFromMaInstallers_ExtractMenuGroup_AndChildrenSubMenu()
+        {
+            var root = Track(new GameObject("AvatarRoot"));
+            var desc = root.AddComponent<VRCAvatarDescriptor>();
+            desc.expressionParameters = Track(ScriptableObject.CreateInstance<VRCExpressionParameters>());
+
+            // Extract Menu 相当: MenuGroup 配下に Children SubMenu を配置
+            var extractObj = new GameObject("Avatar Menu");
+            extractObj.transform.SetParent(root.transform);
+            extractObj.AddComponent<ModularAvatarMenuGroup>();
+
+            var subGo = new GameObject("AccessorySub");
+            subGo.transform.SetParent(extractObj.transform);
+            var subItem = subGo.AddComponent<ModularAvatarMenuItem>();
+            subItem.label = "Accessories";
+            subItem.MenuSource = SubmenuSource.Children;
+            subItem.Control = new VRCExpressionsMenu.Control
+            {
+                name = "Accessories",
+                type = VRCExpressionsMenu.Control.ControlType.SubMenu,
+            };
+
+            var leafGo = new GameObject("GlassLeaf");
+            leafGo.transform.SetParent(subGo.transform);
+            var leafParams = leafGo.AddComponent<ModularAvatarParameters>();
+            leafParams.parameters.Add(new ParameterConfig
+            {
+                nameOrPrefix = "GlassOn",
+                internalParameter = true,
+                syncType = ParameterSyncType.Bool,
+            });
+            var leafItem = leafGo.AddComponent<ModularAvatarMenuItem>();
+            leafItem.label = "Glasses";
+            leafItem.Control = new VRCExpressionsMenu.Control
+            {
+                name = "Glasses",
+                type = VRCExpressionsMenu.Control.ControlType.Toggle,
+                parameter = new VRCExpressionsMenu.Control.Parameter { name = "GlassOn" },
+                value = 1f,
+            };
+
+            // Root へ MenuInstaller 経由で展開されるグループ
+            var installer = extractObj.AddComponent<ModularAvatarMenuInstaller>();
+            installer.enabled = true;
+
+            // 無効な MenuInstaller は除外されること
+            var disabledGo = new GameObject("DisabledInstaller");
+            disabledGo.transform.SetParent(root.transform);
+            var disabledMenu = Track(ScriptableObject.CreateInstance<VRCExpressionsMenu>());
+            disabledMenu.controls.Add(new VRCExpressionsMenu.Control
+            {
+                name = "ShouldNotAppear",
+                type = VRCExpressionsMenu.Control.ControlType.Button,
+            });
+            var disabledInstaller = disabledGo.AddComponent<ModularAvatarMenuInstaller>();
+            disabledInstaller.menuToAppend = disabledMenu;
+            disabledInstaller.enabled = false;
+
+            AvatarScanResult scan = AvatarScanner.Scan(desc);
+
+            Assert.IsNotNull(scan.ExMenuRoot);
+            Assert.AreEqual(1, scan.ExMenuRoot.Items.Count);
+            Assert.AreEqual("Accessories", scan.ExMenuRoot.Items[0].DisplayName);
+            Assert.IsTrue(scan.ExMenuRoot.Items[0].IsSubMenu);
+            Assert.AreEqual(1, scan.ExMenuRoot.TotalBeforeBits);
+
+            ExMenuNode subNode = scan.ExMenuRoot.Items[0].SubMenuNode;
+            Assert.IsNotNull(subNode);
+            Assert.AreEqual(1, subNode.Items.Count);
+            Assert.AreEqual("Glasses", subNode.Items[0].DisplayName);
+            Assert.AreEqual(1, subNode.Items[0].ParameterNames.Count);
+            Assert.IsTrue(subNode.Items[0].ParameterNames[0].StartsWith("GlassOn"));
+        }
     }
 }

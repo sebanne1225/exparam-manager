@@ -14,6 +14,9 @@ namespace Sebanne.ExParamManager.Editor
         public float Value;
         public readonly List<string> SubParameters = new List<string>();
         public VRCExpressionsMenu SubMenuAsset;
+        public Texture2D Icon;
+        public int SubmenuSourceKind; // 0 = MenuAsset, 1 = Children
+        public GameObject ChildrenRootObject;
         public bool IsExtractMenuObject;
     }
 
@@ -23,6 +26,21 @@ namespace Sebanne.ExParamManager.Editor
         public GameObject GameObject;
         public VRCExpressionsMenu MenuToAppend;
         public VRCExpressionsMenu InstallTargetMenu;
+        public bool IsEnabled = true;
+    }
+
+    public sealed class MaMenuGroupInfo
+    {
+        public Component Component;
+        public GameObject GameObject;
+        public GameObject TargetObject;
+    }
+
+    public sealed class MaMenuInstallTargetInfo
+    {
+        public Component Component;
+        public GameObject GameObject;
+        public Component TargetInstallerComponent;
     }
 
     public sealed class MaMergeAnimatorInfo
@@ -48,6 +66,8 @@ namespace Sebanne.ExParamManager.Editor
         bool HasSyncParameterSequence(GameObject avatarRoot);
         IReadOnlyList<MaMenuItemInfo> CollectMenuItems(GameObject avatarRoot);
         IReadOnlyList<MaMenuInstallerInfo> CollectMenuInstallers(GameObject avatarRoot);
+        IReadOnlyList<MaMenuGroupInfo> CollectMenuGroups(GameObject avatarRoot);
+        IReadOnlyList<MaMenuInstallTargetInfo> CollectMenuInstallTargets(GameObject avatarRoot);
         IReadOnlyList<MaMergeAnimatorInfo> CollectMergeAnimators(GameObject avatarRoot);
         IReadOnlyList<MaReactiveInfo> CollectReactiveComponents(GameObject avatarRoot);
     }

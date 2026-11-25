@@ -261,6 +261,7 @@ namespace Sebanne.ExParamManager.Editor
             ParameterSnapshotCollector.Collect(descriptor, result);
             ReferenceScanner.Scan(descriptor, result);
             SafetyAndSuggestionAnalyzer.Analyze(result);
+            ExMenuTreeBuilder.Build(descriptor, result);
 
             return result;
         }

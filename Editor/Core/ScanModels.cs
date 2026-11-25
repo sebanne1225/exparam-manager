@@ -167,6 +167,34 @@ namespace Sebanne.ExParamManager.Editor
         public int ColorIndex;
     }
 
+    public sealed class ExMenuItemEntry
+    {
+        public string ItemId = string.Empty;
+        public string DisplayName = string.Empty;
+        public string RawName = string.Empty;
+        public Texture2D Icon;
+        public int ControlType;
+        public float ControlValue;
+        public readonly List<string> ParameterNames = new List<string>();
+        public string PrimaryParameterName => ParameterNames.Count > 0 ? ParameterNames[0] : string.Empty;
+        public UnityEngine.Object TargetObject;
+        public bool IsExtractMenuObject;
+        public bool IsSubMenu;
+        public ExMenuNode SubMenuNode;
+    }
+
+    public sealed class ExMenuNode
+    {
+        public string NodeId = string.Empty;
+        public string Title = string.Empty;
+        public UnityEngine.Object SourceObject;
+        public ExMenuItemEntry ParentItem;
+        public readonly List<ExMenuItemEntry> Items = new List<ExMenuItemEntry>();
+        public readonly List<string> UniqueParameterNames = new List<string>();
+        public int TotalBeforeBits;
+        public bool TruncatedByCycleOrDepth;
+    }
+
     public sealed class AvatarScanResult
     {
         public GameObject AvatarRoot;
@@ -174,9 +202,13 @@ namespace Sebanne.ExParamManager.Editor
         public bool HasSyncParameterSequence;
         public int TotalSyncedBits;
         public int TotalParameterCount;
+        public int VrcFuryComponentCount;
+        public ExMenuNode ExMenuRoot;
         public readonly List<ParameterSnapshot> Parameters = new List<ParameterSnapshot>();
         public readonly List<PrefabBitGroup> PrefabGroups = new List<PrefabBitGroup>();
         public readonly List<string> Warnings = new List<string>();
+        public readonly Dictionary<string, List<string>> MenuItemLabelsByParam = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        public readonly HashSet<string> MenuReferencedParamNames = new HashSet<string>(StringComparer.Ordinal);
     }
 
     public static class ParameterSortHelper

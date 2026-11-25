@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Reflection;
 using nadena.dev.modular_avatar.core;
 using UnityEditor;
 using UnityEngine;
@@ -11,6 +13,9 @@ namespace Sebanne.ExParamManager.Editor.ModularAvatar
     [InitializeOnLoad]
     public sealed class ModularAvatarAdapter : IMaAdapter
     {
+        private static FieldInfo _installTargetInstallerField;
+        private static bool _installTargetFieldSearched;
+
         static ModularAvatarAdapter()
         {
             MaAdapterRegistry.Register(new ModularAvatarAdapter());
@@ -51,6 +56,8 @@ namespace Sebanne.ExParamManager.Editor.ModularAvatar
                     Component = item,
                     GameObject = item.gameObject,
                     DisplayName = string.IsNullOrEmpty(item.label) ? item.gameObject.name : item.label,
+                    SubmenuSourceKind = item.MenuSource == SubmenuSource.Children ? 1 : 0,
+                    ChildrenRootObject = item.menuSource_otherObjectChildren,
                     IsExtractMenuObject = isExtract,
                 };
 
@@ -60,6 +67,7 @@ namespace Sebanne.ExParamManager.Editor.ModularAvatar
                     info.ParameterName = item.Control.parameter != null ? (item.Control.parameter.name ?? string.Empty) : string.Empty;
                     info.Value = item.Control.value;
                     info.SubMenuAsset = item.Control.subMenu;
+                    info.Icon = item.Control.icon;
 
                     if (item.Control.subParameters != null)
                     {
@@ -103,6 +111,78 @@ namespace Sebanne.ExParamManager.Editor.ModularAvatar
                     GameObject = inst.gameObject,
                     MenuToAppend = inst.menuToAppend,
                     InstallTargetMenu = inst.installTargetMenu,
+                    IsEnabled = inst.enabled,
+                });
+            }
+
+            return results;
+        }
+
+        public IReadOnlyList<MaMenuGroupInfo> CollectMenuGroups(GameObject avatarRoot)
+        {
+            var results = new List<MaMenuGroupInfo>();
+            if (avatarRoot == null)
+            {
+                return results;
+            }
+
+            ModularAvatarMenuGroup[] groups = avatarRoot.GetComponentsInChildren<ModularAvatarMenuGroup>(true);
+            for (int i = 0; i < groups.Length; i++)
+            {
+                ModularAvatarMenuGroup grp = groups[i];
+                if (grp == null)
+                {
+                    continue;
+                }
+
+                results.Add(new MaMenuGroupInfo
+                {
+                    Component = grp,
+                    GameObject = grp.gameObject,
+                    TargetObject = grp.targetObject,
+                });
+            }
+
+            return results;
+        }
+
+        public IReadOnlyList<MaMenuInstallTargetInfo> CollectMenuInstallTargets(GameObject avatarRoot)
+        {
+            var results = new List<MaMenuInstallTargetInfo>();
+            if (avatarRoot == null)
+            {
+                return results;
+            }
+
+            AvatarTagComponent[] tags = avatarRoot.GetComponentsInChildren<AvatarTagComponent>(true);
+            for (int i = 0; i < tags.Length; i++)
+            {
+                AvatarTagComponent comp = tags[i];
+                if (comp == null)
+                {
+                    continue;
+                }
+
+                Type compType = comp.GetType();
+                if (!string.Equals(compType.Name, "ModularAvatarMenuInstallTarget", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                if (!_installTargetFieldSearched)
+                {
+                    _installTargetInstallerField = compType.GetField(
+                        "installer",
+                        BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                    _installTargetFieldSearched = true;
+                }
+
+                var targetInstaller = _installTargetInstallerField?.GetValue(comp) as ModularAvatarMenuInstaller;
+                results.Add(new MaMenuInstallTargetInfo
+                {
+                    Component = comp,
+                    GameObject = comp.gameObject,
+                    TargetInstallerComponent = targetInstaller,
                 });
             }
 
