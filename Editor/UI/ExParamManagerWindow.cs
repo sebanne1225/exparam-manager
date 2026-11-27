@@ -130,6 +130,7 @@ namespace Sebanne.ExParamManager.Editor
 
         private void OnEnable()
         {
+            wantsMouseMove = true;
             _leftPaneRatio = Mathf.Clamp(EditorPrefs.GetFloat(SplitterPrefKey, 0.56f), 0.35f, 0.78f);
             _topPaneRatio = Mathf.Clamp(EditorPrefs.GetFloat(TopPaneRatioPrefKey, 0.48f), 0.24f, 0.72f);
             _prefabGroupSortMode = Mathf.Clamp(EditorPrefs.GetInt(PrefabGroupSortPrefKey, 0), 0, 1);
@@ -264,7 +265,7 @@ namespace Sebanne.ExParamManager.Editor
             }
 
             ExMenuNode current = _wheelState.Path[_wheelState.Path.Count - 1];
-            int pageCount = ExMenuPaginationHelper.GetPageCount(current.Items.Count);
+            int pageCount = ExMenuPaginationHelper.GetWheelPageCount(current.Items.Count, _wheelState.Path.Count > 1);
             _wheelState.PageIndex = Mathf.Clamp(_wheelState.PageIndex, 0, Mathf.Max(0, pageCount - 1));
 
             if (!string.IsNullOrEmpty(_wheelState.SelectedItemId)
@@ -949,7 +950,7 @@ namespace Sebanne.ExParamManager.Editor
                 if (_quickTab == QuickFilterTab.Reducible && !EnvironmentCapabilities.HasVrcSdk3106 && reducibleCount > 0)
                 {
                     EditorGUILayout.HelpBox(
-                        "現在の VRChat SDK（3.10.5 以下）では bit 縮小が使えないため、ここに出る縮小候補の節約は 0 bit です（削除・自分だけは利用できます）。",
+                        "現在の VRChat SDK（3.10.5 以下）では bit 縮小は使えないため、ここに出る候補の縮小節約は 0 bit です。今すぐ減らす場合は「ExMenu ホイール」や「すべて」タブから不要項目の「削除 (0b)」「自分だけ (0b)」を選んでください。",
                         MessageType.Info);
                 }
 
@@ -1654,7 +1655,7 @@ namespace Sebanne.ExParamManager.Editor
             EditorGUILayout.Space(4f);
             string tabHint = EnvironmentCapabilities.HasVrcSdk3106
                 ? "「減らせそう」「未使用かも」"
-                : "「未使用かも」「縮小候補 (SDK 3.10.6+)」";
+                : "「未使用かも」「bit縮小候補 (現SDK非対応)」";
             EditorGUILayout.HelpBox(
                 "使い方 3 ステップ:\n"
                 + "1. 左の一覧から気になるパラメータをクリックします（メニュー名も表示されます）。\n"
@@ -1780,8 +1781,19 @@ namespace Sebanne.ExParamManager.Editor
             {
                 if (comp == null)
                 {
-                    EditorGUILayout.LabelField("削減方法を選ぶ", EditorStyles.boldLabel);
-                    EditorGUILayout.HelpBox("アバターに ExParam Manager コンポーネントを追加すると、ここで操作を切り替えられます。", MessageType.Info);
+                    EditorGUILayout.LabelField("削減方法の比較（閲覧モード・まだ変更されません）", EditorStyles.boldLabel);
+                    string savingNote = p.EffectiveBitCost > 0 ? $"この項目で -{p.EffectiveBitCost}b" : "同期 0b のため削減なし";
+                    string resizeNote = EnvironmentCapabilities.HasVrcSdk3106
+                        ? "Int/Float を 2〜8b に縮小（実験的機能）"
+                        : "VRChat SDK 3.10.6 以降で利用可（現在の SDK では 0b）";
+                    EditorGUILayout.LabelField($"・削除 (0b): パラメータと専用メニューをビルド時に非表示（{savingNote} / 状態保存 Saved は外れます）", EditorStyles.wordWrappedLabel);
+                    EditorGUILayout.Space(2f);
+                    EditorGUILayout.LabelField($"・自分だけ (0b): 自分の画面では動作し、他プレイヤーへの同期だけ停止（{savingNote}）", EditorStyles.wordWrappedLabel);
+                    EditorGUILayout.Space(2f);
+                    EditorGUILayout.LabelField($"・bit縮小: {resizeNote}", EditorStyles.wordWrappedLabel);
+                    EditorGUILayout.Space(4f);
+                    EditorGUILayout.LabelField("元の設定アセットは変更しません。シーン上のアバターに設定用コンポーネントを 1 つ追加して非破壊適用し、外せば元に戻せます。", _wrappedMiniStyle);
+                    EditorGUILayout.Space(4f);
                     if (_targetAvatar != null && GUILayout.Button("ExParam Manager を追加して編集を始める", GUILayout.Height(24f)))
                     {
                         Undo.AddComponent<ExParamManagerComponent>(_targetAvatar.gameObject);
@@ -2826,9 +2838,12 @@ namespace Sebanne.ExParamManager.Editor
             ParameterSnapshot directParam)
         {
             string breadcrumbPath = BuildWheelBreadcrumbPathText();
-            using (new EditorGUILayout.HorizontalScope(EditorStyles.helpBox))
+            bool isSummaryHeader = selectedItem == null && (_wheelShowSubmenuSummary || directParam == null);
+            float accentHeight = isSummaryHeader ? 34f : 22f;
+
+            using (new EditorGUILayout.HorizontalScope(EditorStyles.helpBox, GUILayout.ExpandHeight(false)))
             {
-                Rect accentRect = GUILayoutUtility.GetRect(4f, 22f, GUILayout.Width(4f), GUILayout.ExpandHeight(true));
+                Rect accentRect = GUILayoutUtility.GetRect(4f, accentHeight, GUILayout.Width(4f), GUILayout.Height(accentHeight));
                 if (Event.current.type == EventType.Repaint)
                 {
                     EditorGUI.DrawRect(accentRect, new Color(0.28f, 0.82f, 0.98f, 1f));
@@ -3038,7 +3053,12 @@ namespace Sebanne.ExParamManager.Editor
                     EditorGUILayout.Space(4f);
                     if (comp == null)
                     {
-                        EditorGUILayout.HelpBox("編集コンポーネントを追加すると、このサブメニュー専用の安全項目をまとめて削除 / 自分だけ化できます。", MessageType.None);
+                        EditorGUILayout.LabelField("削除: 同期 0b＋メニュー非表示 ／ 自分だけ: 同期 0b・自分の画面のみ動作（元アセット無変更）", _wrappedMiniStyle);
+                        if (_targetAvatar != null && GUILayout.Button("ExParam Manager を追加して編集を始める", GUILayout.Height(22f)))
+                        {
+                            Undo.AddComponent<ExParamManagerComponent>(_targetAvatar.gameObject);
+                            RunScan();
+                        }
                     }
                     else if (safeTargets.Count > 0)
                     {
@@ -3190,8 +3210,8 @@ namespace Sebanne.ExParamManager.Editor
             }
 
             return compact
-                ? $"縮小候補 ({reducibleCount}・3.10.6+)"
-                : $"縮小候補 ({reducibleCount}・SDK 3.10.6+)";
+                ? $"bit縮小 (現SDK不可・{reducibleCount})"
+                : $"bit縮小候補 (現SDK非対応・{reducibleCount}件)";
         }
 
         private bool IsSafeSubmenuExclusiveParameter(ExMenuNode currentNode, ParameterSnapshot p)

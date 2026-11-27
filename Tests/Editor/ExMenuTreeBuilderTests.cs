@@ -224,9 +224,80 @@ namespace Sebanne.ExParamManager.Editor.Tests
         public void ReducibleTabLabel_ReflectsSdk3106Capability()
         {
             Assert.AreEqual("減らせそう (3)", ExParamManagerWindow.BuildReducibleTabLabel(3, hasSdk3106: true, compact: false));
-            Assert.AreEqual("縮小候補 (3・SDK 3.10.6+)", ExParamManagerWindow.BuildReducibleTabLabel(3, hasSdk3106: false, compact: false));
-            Assert.AreEqual("縮小候補 (3・3.10.6+)", ExParamManagerWindow.BuildReducibleTabLabel(3, hasSdk3106: false, compact: true));
-            Assert.AreEqual("縮小候補 (0・SDK 3.10.6+)", ExParamManagerWindow.BuildReducibleTabLabel(0, hasSdk3106: false, compact: false));
+            Assert.AreEqual("bit縮小候補 (現SDK非対応・3件)", ExParamManagerWindow.BuildReducibleTabLabel(3, hasSdk3106: false, compact: false));
+            Assert.AreEqual("bit縮小 (現SDK不可・3)", ExParamManagerWindow.BuildReducibleTabLabel(3, hasSdk3106: false, compact: true));
+            Assert.AreEqual("bit縮小候補 (現SDK非対応・0件)", ExParamManagerWindow.BuildReducibleTabLabel(0, hasSdk3106: false, compact: false));
+        }
+
+        [Test]
+        public void WheelPagination_PlacesBackSlotAtTop_AndPaginatesSubmenuAndMorePages()
+        {
+            // ルートメニュー
+            Assert.AreEqual(1, ExMenuPaginationHelper.GetWheelPageCount(8, isSubMenu: false));
+            Assert.AreEqual(2, ExMenuPaginationHelper.GetWheelPageCount(9, isSubMenu: false));
+            Assert.AreEqual(2, ExMenuPaginationHelper.GetWheelPageCount(14, isSubMenu: false));
+            Assert.AreEqual(3, ExMenuPaginationHelper.GetWheelPageCount(15, isSubMenu: false));
+            Assert.AreEqual(3, ExMenuPaginationHelper.GetWheelPageCount(20, isSubMenu: false));
+            Assert.AreEqual(4, ExMenuPaginationHelper.GetWheelPageCount(21, isSubMenu: false));
+
+            ExMenuPaginationHelper.GetWheelPageSlice(9, 0, isSubMenu: false, out int r0s, out int r0c, out bool r0b, out bool r0m);
+            Assert.AreEqual(0, r0s);
+            Assert.AreEqual(7, r0c);
+            Assert.IsFalse(r0b);
+            Assert.IsTrue(r0m);
+
+            ExMenuPaginationHelper.GetWheelPageSlice(9, 1, isSubMenu: false, out int r1s, out int r1c, out bool r1b, out bool r1m);
+            Assert.AreEqual(7, r1s);
+            Assert.AreEqual(2, r1c);
+            Assert.IsTrue(r1b);
+            Assert.IsFalse(r1m);
+
+            ExMenuPaginationHelper.GetWheelPageSlice(15, 1, isSubMenu: false, out int r15s, out int r15c, out bool r15b, out bool r15m);
+            Assert.AreEqual(7, r15s);
+            Assert.AreEqual(6, r15c);
+            Assert.IsTrue(r15b);
+            Assert.IsTrue(r15m);
+
+            // サブメニュー（先頭ページから 12 時に戻る枠あり）
+            Assert.AreEqual(1, ExMenuPaginationHelper.GetWheelPageCount(7, isSubMenu: true));
+            Assert.AreEqual(2, ExMenuPaginationHelper.GetWheelPageCount(8, isSubMenu: true));
+            Assert.AreEqual(2, ExMenuPaginationHelper.GetWheelPageCount(13, isSubMenu: true));
+            Assert.AreEqual(3, ExMenuPaginationHelper.GetWheelPageCount(14, isSubMenu: true));
+
+            ExMenuPaginationHelper.GetWheelPageSlice(8, 0, isSubMenu: true, out int s0s, out int s0c, out bool s0b, out bool s0m);
+            Assert.AreEqual(0, s0s);
+            Assert.AreEqual(6, s0c);
+            Assert.IsTrue(s0b);
+            Assert.IsTrue(s0m);
+
+            ExMenuPaginationHelper.GetWheelPageSlice(8, 1, isSubMenu: true, out int s1s, out int s1c, out bool s1b, out bool s1m);
+            Assert.AreEqual(6, s1s);
+            Assert.AreEqual(2, s1c);
+            Assert.IsTrue(s1b);
+            Assert.IsFalse(s1m);
+        }
+
+        [Test]
+        public void BalancedTwoLineSplit_PrefersWordBoundary_AndAvoidsSingleCharOrphan()
+        {
+            float MeasureFixed(string s) => s.Length * 10f;
+
+            Assert.AreEqual(
+                "IdleChange\nCrouching",
+                ExMenuWheelDrawer.SplitBalancedTwoLines("IdleChange Crouching", MeasureFixed, 195f));
+
+            Assert.AreEqual(
+                "IdleChange\nCrouching",
+                ExMenuWheelDrawer.SplitBalancedTwoLines("IdleChange Crouching", MeasureFixed, 105f));
+
+            Assert.AreEqual(
+                "AvatarGimmick\nToggle",
+                ExMenuWheelDrawer.SplitBalancedTwoLines("AvatarGimmickToggle", MeasureFixed, 175f));
+
+            // スペース・大文字境界がない 10 文字で 1 行上限 90px でも、9+1 にせず 5+5 に均等化する
+            Assert.AreEqual(
+                "abcde\nfghij",
+                ExMenuWheelDrawer.SplitBalancedTwoLines("abcdefghij", MeasureFixed, 90f));
         }
     }
 }

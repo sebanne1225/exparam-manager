@@ -46,6 +46,74 @@ namespace Sebanne.ExParamManager.Editor
             hasMoreSlot = remaining > 8;
             itemCount = hasMoreSlot ? 7 : remaining;
         }
+
+        public static int GetWheelPageCount(int totalItems, bool isSubMenu)
+        {
+            if (isSubMenu)
+            {
+                if (totalItems <= 7)
+                {
+                    return 1;
+                }
+
+                return 1 + ((totalItems - 2) / 6);
+            }
+
+            if (totalItems <= 8)
+            {
+                return 1;
+            }
+
+            int rem = totalItems - 7;
+            return rem <= 7 ? 2 : 2 + ((rem - 2) / 6);
+        }
+
+        public static void GetWheelPageSlice(
+            int totalItems,
+            int pageIndex,
+            bool isSubMenu,
+            out int startIndex,
+            out int itemCount,
+            out bool hasBackSlot,
+            out bool hasMoreSlot)
+        {
+            if (totalItems <= 0)
+            {
+                startIndex = 0;
+                itemCount = 0;
+                hasBackSlot = isSubMenu;
+                hasMoreSlot = false;
+                return;
+            }
+
+            int pageCount = GetWheelPageCount(totalItems, isSubMenu);
+            int clampedPage = Mathf.Clamp(pageIndex, 0, pageCount - 1);
+
+            if (isSubMenu)
+            {
+                hasBackSlot = true;
+                startIndex = clampedPage * 6;
+                int remaining = Mathf.Max(0, totalItems - startIndex);
+                hasMoreSlot = remaining > 7;
+                itemCount = hasMoreSlot ? 6 : remaining;
+                return;
+            }
+
+            if (clampedPage == 0)
+            {
+                hasBackSlot = false;
+                startIndex = 0;
+                hasMoreSlot = totalItems > 8;
+                itemCount = hasMoreSlot ? 7 : totalItems;
+                return;
+            }
+
+            hasBackSlot = true;
+            startIndex = 7 + (clampedPage - 1) * 6;
+            int rem = Mathf.Max(0, totalItems - startIndex);
+            hasMoreSlot = rem > 7;
+            itemCount = hasMoreSlot ? 6 : rem;
+        }
     }
 
     /// <summary>

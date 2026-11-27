@@ -34,8 +34,11 @@ namespace Sebanne.ExParamManager.Editor
     {
         private const int ArcSegmentsPerSlice = 10;
         private const int FullCircleSegments = 64;
+        private const int MaxFitTextCacheEntries = 512;
 
-        // ドメインリロード対策のため GUIStyle はすべて NonSerialized
+        // ドメインリロード対策のため GUIStyle・キャッシュはすべて NonSerialized
+        [NonSerialized] private readonly Dictionary<(string text, int widthPx, int maxLines), string> _fitTextCache =
+            new Dictionary<(string text, int widthPx, int maxLines), string>();
         [NonSerialized] private GUIStyle _sliceNameStyle;
         [NonSerialized] private GUIStyle _sliceFallbackIconStyle;
         [NonSerialized] private GUIStyle _sliceTypeStyle;
@@ -195,13 +198,26 @@ namespace Sebanne.ExParamManager.Editor
             }
 
             ExMenuNode currentNode = state.Path[state.Path.Count - 1];
+            bool isSubMenu = state.Path.Count > 1;
+            int totalItems = currentNode.Items.Count;
+            int pageCount = ExMenuPaginationHelper.GetWheelPageCount(totalItems, isSubMenu);
+            int clampedPage = Mathf.Clamp(state.PageIndex, 0, pageCount - 1);
+            ExMenuPaginationHelper.GetWheelPageSlice(
+                totalItems,
+                clampedPage,
+                isSubMenu,
+                out int startIndex,
+                out int itemCount,
+                out bool hasBackSlot,
+                out bool hasMoreSlot);
+
             GUILayoutOption heightOpt = maxHeight > 0f
                 ? GUILayout.Height(maxHeight)
                 : GUILayout.ExpandHeight(true);
 
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox, GUILayout.Width(paneWidth), heightOpt))
             {
-                DrawBreadcrumbBar(state, callbacks);
+                DrawBreadcrumbBar(state, clampedPage, pageCount, callbacks);
 
                 if (scan.VrcFuryComponentCount > 0)
                 {
@@ -221,14 +237,9 @@ namespace Sebanne.ExParamManager.Editor
                     EditorGUILayout.HelpBox("循環参照または深さ上限（16階層）により一部展開を省略しました。", MessageType.Warning);
                 }
 
-                int totalItems = currentNode.Items.Count;
-                int pageCount = ExMenuPaginationHelper.GetPageCount(totalItems);
-                int clampedPage = Mathf.Clamp(state.PageIndex, 0, pageCount - 1);
-                ExMenuPaginationHelper.GetPageSlice(totalItems, clampedPage, out int startIndex, out int itemCount, out bool hasMoreSlot);
-
                 if (totalItems == 0)
                 {
-                    DrawEmptyMenuArea(state.Path.Count > 1, callbacks);
+                    DrawEmptyMenuArea(isSubMenu, callbacks);
                 }
                 else
                 {
@@ -241,25 +252,34 @@ namespace Sebanne.ExParamManager.Editor
                         hostWindow,
                         startIndex,
                         itemCount,
+                        hasBackSlot,
                         hasMoreSlot,
                         clampedPage,
                         pageCount);
                 }
 
-                DrawFocusStatusStrip(currentNode, comp, state, paramLookup, startIndex, itemCount, hasMoreSlot);
+                DrawFocusStatusStrip(currentNode, comp, state, paramLookup, startIndex, itemCount, hasBackSlot, hasMoreSlot, clampedPage, pageCount);
                 DrawFooterBar(scan, clampedPage, pageCount, callbacks, paneWidth < 460f);
             }
         }
 
-        private void DrawBreadcrumbBar(ExMenuWheelState state, ExMenuWheelCallbacks callbacks)
+        private void DrawBreadcrumbBar(ExMenuWheelState state, int clampedPage, int pageCount, ExMenuWheelCallbacks callbacks)
         {
             using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
             {
-                using (new EditorGUI.DisabledScope(state.Path.Count <= 1))
+                using (new EditorGUI.DisabledScope(state.Path.Count <= 1 && clampedPage <= 0))
                 {
-                    if (GUILayout.Button("← 戻る", EditorStyles.toolbarButton, GUILayout.Width(54f)))
+                    string backBtnTip = clampedPage > 0 ? "1 つ前のページへ戻る" : "1 つ上の階層へ戻る";
+                    if (GUILayout.Button(new GUIContent("← 戻る", backBtnTip), EditorStyles.toolbarButton, GUILayout.Width(54f)))
                     {
-                        callbacks?.OnNavigateBack?.Invoke();
+                        if (clampedPage > 0)
+                        {
+                            callbacks?.OnPageChanged?.Invoke(clampedPage - 1);
+                        }
+                        else
+                        {
+                            callbacks?.OnNavigateBack?.Invoke();
+                        }
                     }
                 }
 
@@ -277,6 +297,15 @@ namespace Sebanne.ExParamManager.Editor
                         {
                             callbacks?.OnNavigateToBreadcrumbIndex?.Invoke(i);
                         }
+                    }
+                    else if (pageCount > 1 && clampedPage > 0)
+                    {
+                        if (GUILayout.Button(new GUIContent(title, $"{state.Path[i].Title}（1ページ目へ戻る）"), EditorStyles.toolbarButton, GUILayout.ExpandWidth(false)))
+                        {
+                            callbacks?.OnPageChanged?.Invoke(0);
+                        }
+                        GUILayout.Label(">", EditorStyles.miniLabel, GUILayout.Width(10f));
+                        GUILayout.Label($"More ({clampedPage + 1}/{pageCount})", _breadcrumbActiveStyle, GUILayout.ExpandWidth(false));
                     }
                     else
                     {
@@ -319,6 +348,7 @@ namespace Sebanne.ExParamManager.Editor
             EditorWindow hostWindow,
             int startIndex,
             int itemCount,
+            bool hasBackSlot,
             bool hasMoreSlot,
             int clampedPage,
             int pageCount)
@@ -334,14 +364,23 @@ namespace Sebanne.ExParamManager.Editor
             float innerR = outerR * 0.36f;
             Vector2 center = canvasRect.center;
 
-            int totalVisibleSlots = itemCount + (hasMoreSlot ? 1 : 0);
+            int itemSlotOffset = hasBackSlot ? 1 : 0;
+            int totalVisibleSlots = itemSlotOffset + itemCount + (hasMoreSlot ? 1 : 0);
             int slotCount = Mathf.Clamp(totalVisibleSlots, 4, 8);
             float stepDeg = 360f / slotCount;
             float firstStartDeg = -90f - stepDeg * 0.5f;
 
             Event evt = Event.current;
             int hoveredSlot = HitTestWheel(evt.mousePosition, center, innerR, outerR, stepDeg, firstStartDeg, totalVisibleSlots, canvasRect);
-            if (evt.type == EventType.MouseMove || evt.type == EventType.Repaint)
+            if (evt.type == EventType.MouseLeaveWindow)
+            {
+                if (state.HoveredSlotIndex != -1)
+                {
+                    state.HoveredSlotIndex = -1;
+                    hostWindow?.Repaint();
+                }
+            }
+            else if (evt.type == EventType.MouseMove)
             {
                 if (state.HoveredSlotIndex != hoveredSlot)
                 {
@@ -364,13 +403,16 @@ namespace Sebanne.ExParamManager.Editor
                     firstStartDeg,
                     startIndex,
                     itemCount,
+                    hasBackSlot,
                     hasMoreSlot,
+                    clampedPage,
+                    pageCount,
                     slotCount,
                     hoveredSlot);
             }
 
             // ツールチップ表示
-            string tooltip = BuildHoveredTooltip(currentNode, comp, paramLookup, startIndex, itemCount, hasMoreSlot, hoveredSlot, state.Path.Count > 1);
+            string tooltip = BuildHoveredTooltip(currentNode, comp, paramLookup, startIndex, itemCount, hasBackSlot, hasMoreSlot, clampedPage, pageCount, hoveredSlot);
             if (!string.IsNullOrEmpty(tooltip))
             {
                 GUI.Label(canvasRect, new GUIContent(string.Empty, tooltip));
@@ -386,6 +428,7 @@ namespace Sebanne.ExParamManager.Editor
                 callbacks,
                 startIndex,
                 itemCount,
+                hasBackSlot,
                 hasMoreSlot,
                 clampedPage,
                 pageCount,
@@ -404,10 +447,16 @@ namespace Sebanne.ExParamManager.Editor
             float firstStartDeg,
             int startIndex,
             int itemCount,
+            bool hasBackSlot,
             bool hasMoreSlot,
+            int clampedPage,
+            int pageCount,
             int slotCount,
             int hoveredSlot)
         {
+            int itemSlotOffset = hasBackSlot ? 1 : 0;
+            int totalVisibleSlots = itemSlotOffset + itemCount + (hasMoreSlot ? 1 : 0);
+
             Color prevHandlesColor = Handles.color;
             Handles.BeginGUI();
             try
@@ -419,16 +468,18 @@ namespace Sebanne.ExParamManager.Editor
                     float aStart = firstStartDeg + i * stepDeg;
                     float aEnd = aStart + stepDeg;
 
-                    bool isMoreSlot = hasMoreSlot && i == itemCount;
-                    bool isItemSlot = i < itemCount;
-                    ExMenuItemEntry entry = isItemSlot ? currentNode.Items[startIndex + i] : null;
+                    bool isBackSlot = hasBackSlot && i == 0;
+                    bool isMoreSlot = hasMoreSlot && i == itemSlotOffset + itemCount;
+                    int itemLocalIndex = i - itemSlotOffset;
+                    bool isItemSlot = itemLocalIndex >= 0 && itemLocalIndex < itemCount;
+                    ExMenuItemEntry entry = isItemSlot ? currentNode.Items[startIndex + itemLocalIndex] : null;
                     bool isSelected = entry != null && string.Equals(entry.ItemId, state.SelectedItemId, StringComparison.Ordinal);
                     if (isSelected)
                     {
                         selectedSliceIndex = i;
                     }
 
-                    Color fillColor = ResolveSliceColor(entry, isMoreSlot, hoveredSlot == i, comp, paramLookup, out bool isPaused, out bool isHiddenOnBuild);
+                    Color fillColor = ResolveSliceColor(entry, isBackSlot, isMoreSlot, hoveredSlot == i, comp, paramLookup, out bool isPaused, out bool isHiddenOnBuild);
                     DrawAnnularSlice(center, innerR, outerR, aStart, aEnd, fillColor);
 
                     if (isPaused)
@@ -452,7 +503,7 @@ namespace Sebanne.ExParamManager.Editor
                 DrawFullCircleBorder(center, outerR, new Color(0.24f, 0.78f, 0.94f, 0.85f), 2.5f);
 
                 // ホバー中スライスの外弧シアン発光ライン
-                if (hoveredSlot >= 0 && hoveredSlot < (itemCount + (hasMoreSlot ? 1 : 0)))
+                if (hoveredSlot >= 0 && hoveredSlot < totalVisibleSlots)
                 {
                     float hStart = firstStartDeg + hoveredSlot * stepDeg;
                     float hEnd = hStart + stepDeg;
@@ -499,26 +550,44 @@ namespace Sebanne.ExParamManager.Editor
             float slotW = Mathf.Clamp(chordW - 8f, 44f, 108f);
             float iconSize = Mathf.Clamp(ringThickness * 0.34f, 18f, 32f);
 
+            if (hasBackSlot)
+            {
+                float backRad = (firstStartDeg + 0.5f * stepDeg) * Mathf.Deg2Rad;
+                Vector2 backCenter = center + new Vector2(Mathf.Cos(backRad), Mathf.Sin(backRad)) * midR;
+                string backTitle = clampedPage > 0 ? "前のページ" : "戻る";
+                string backSub = clampedPage > 0 ? $"ページ {clampedPage}/{pageCount}" : "上の階層へ";
+                float iconH = Mathf.Clamp(ringThickness * 0.28f, 14f, 22f);
+                float totalH = iconH + 1.5f + 15f + 1.5f + 13f;
+                float y = backCenter.y - totalH * 0.5f;
+                GUI.Label(new Rect(backCenter.x - slotW * 0.5f, y, slotW, iconH), "↩", _sliceFallbackIconStyle);
+                y += iconH + 1.5f;
+                GUI.Label(new Rect(backCenter.x - slotW * 0.5f, y, slotW, 15f), backTitle, _sliceNameStyle);
+                y += 16.5f;
+                GUI.Label(new Rect(backCenter.x - slotW * 0.5f, y, slotW, 13f), backSub, _sliceTypeStyle);
+            }
+
             for (int i = 0; i < itemCount; i++)
             {
+                int slotIdx = itemSlotOffset + i;
                 ExMenuItemEntry entry = currentNode.Items[startIndex + i];
-                float centerRad = (firstStartDeg + (i + 0.5f) * stepDeg) * Mathf.Deg2Rad;
+                float centerRad = (firstStartDeg + (slotIdx + 0.5f) * stepDeg) * Mathf.Deg2Rad;
                 Vector2 slotCenter = center + new Vector2(Mathf.Cos(centerRad), Mathf.Sin(centerRad)) * midR;
                 DrawSliceContent(entry, slotCenter, slotW, ringThickness, iconSize, comp, paramLookup);
             }
 
             if (hasMoreSlot)
             {
-                float centerRad = (firstStartDeg + (itemCount + 0.5f) * stepDeg) * Mathf.Deg2Rad;
+                int moreSlotIdx = itemSlotOffset + itemCount;
+                float centerRad = (firstStartDeg + (moreSlotIdx + 0.5f) * stepDeg) * Mathf.Deg2Rad;
                 Vector2 slotCenter = center + new Vector2(Mathf.Cos(centerRad), Mathf.Sin(centerRad)) * midR;
                 Rect moreTitleRect = new Rect(slotCenter.x - slotW * 0.5f, slotCenter.y - 16f, slotW, 18f);
                 Rect moreSubRect = new Rect(slotCenter.x - slotW * 0.5f, slotCenter.y + 2f, slotW, 14f);
                 GUI.Label(moreTitleRect, "More →", _sliceNameStyle);
-                GUI.Label(moreSubRect, "次のページ", _sliceTypeStyle);
+                GUI.Label(moreSubRect, $"次ページ ({clampedPage + 2}/{pageCount})", _sliceTypeStyle);
             }
 
             // 中央ハブのテキスト描画（ホバー時は該当項目のフルネーム＋種別を表示）
-            DrawCenterHubText(currentNode, comp, paramLookup, center, innerR, state.Path.Count > 1, startIndex, itemCount, hasMoreSlot, hoveredSlot);
+            DrawCenterHubText(currentNode, comp, paramLookup, center, innerR, startIndex, itemCount, hasBackSlot, hasMoreSlot, clampedPage, pageCount, hoveredSlot);
         }
 
         private void DrawSliceContent(
@@ -590,17 +659,37 @@ namespace Sebanne.ExParamManager.Editor
             Dictionary<string, ParameterSnapshot> paramLookup,
             Vector2 center,
             float innerR,
-            bool isSubMenu,
             int startIndex,
             int itemCount,
+            bool hasBackSlot,
             bool hasMoreSlot,
+            int clampedPage,
+            int pageCount,
             int hoveredSlot)
         {
             float boxW = innerR * 1.56f;
+            int itemSlotOffset = hasBackSlot ? 1 : 0;
 
-            if (hoveredSlot >= 0 && hoveredSlot < itemCount)
+            if (hasBackSlot && hoveredSlot == 0)
             {
-                ExMenuItemEntry hoveredEntry = currentNode.Items[startIndex + hoveredSlot];
+                string backTitle = clampedPage > 0 ? "◀ 前のページ" : "◀ 戻る";
+                string backSub = clampedPage > 0 ? $"ページ {clampedPage}/{pageCount} へ" : "上の階層へ戻る";
+                GUI.Label(new Rect(center.x - boxW * 0.5f, center.y - 16f, boxW, 18f), backTitle, _hubHoverNameStyle);
+                GUI.Label(new Rect(center.x - boxW * 0.5f, center.y + 2f, boxW, 16f), backSub, _hubHoverSubStyle);
+                return;
+            }
+
+            if (hasMoreSlot && hoveredSlot == itemSlotOffset + itemCount)
+            {
+                GUI.Label(new Rect(center.x - boxW * 0.5f, center.y - 16f, boxW, 18f), "More →", _hubHoverNameStyle);
+                GUI.Label(new Rect(center.x - boxW * 0.5f, center.y + 2f, boxW, 16f), "次のページへ", _hubHoverSubStyle);
+                return;
+            }
+
+            int itemLocalIdx = hoveredSlot - itemSlotOffset;
+            if (itemLocalIdx >= 0 && itemLocalIdx < itemCount)
+            {
+                ExMenuItemEntry hoveredEntry = currentNode.Items[startIndex + itemLocalIdx];
                 string kindJa = GetShortTypeTag(hoveredEntry);
                 string bitSummary = BuildItemBitText(hoveredEntry, comp, paramLookup, out _);
                 string fullName = string.IsNullOrEmpty(hoveredEntry.DisplayName) ? "(無題)" : hoveredEntry.DisplayName;
@@ -612,30 +701,14 @@ namespace Sebanne.ExParamManager.Editor
                 return;
             }
 
-            if (hasMoreSlot && hoveredSlot == itemCount)
-            {
-                GUI.Label(new Rect(center.x - boxW * 0.5f, center.y - 16f, boxW, 18f), "More →", _hubHoverNameStyle);
-                GUI.Label(new Rect(center.x - boxW * 0.5f, center.y + 2f, boxW, 16f), "次のページへ", _hubHoverSubStyle);
-                return;
-            }
-
             int afterBits = ComputeNodeAfterBits(currentNode, comp, paramLookup);
             string bitText = currentNode.TotalBeforeBits != afterBits
                 ? $"{currentNode.TotalBeforeBits}b → {afterBits}b"
                 : $"配下 {currentNode.TotalBeforeBits}b";
 
             string hubTitle = FitTextToWidth(_hubTitleStyle, currentNode.Title, boxW, 1);
-            if (isSubMenu)
-            {
-                GUI.Label(new Rect(center.x - boxW * 0.5f, center.y - 21f, boxW, 14f), "◀ 戻る", _sliceTypeStyle);
-                GUI.Label(new Rect(center.x - boxW * 0.5f, center.y - 8f, boxW, 16f), hubTitle, _hubTitleStyle);
-                GUI.Label(new Rect(center.x - boxW * 0.5f, center.y + 8f, boxW, 14f), bitText, _hubSubStyle);
-            }
-            else
-            {
-                GUI.Label(new Rect(center.x - boxW * 0.5f, center.y - 16f, boxW, 18f), hubTitle, _hubTitleStyle);
-                GUI.Label(new Rect(center.x - boxW * 0.5f, center.y + 2f, boxW, 16f), bitText, _hubSubStyle);
-            }
+            GUI.Label(new Rect(center.x - boxW * 0.5f, center.y - 16f, boxW, 18f), hubTitle, _hubTitleStyle);
+            GUI.Label(new Rect(center.x - boxW * 0.5f, center.y + 2f, boxW, 16f), bitText, _hubSubStyle);
         }
 
         private void DrawFocusStatusStrip(
@@ -645,29 +718,42 @@ namespace Sebanne.ExParamManager.Editor
             Dictionary<string, ParameterSnapshot> paramLookup,
             int startIndex,
             int itemCount,
-            bool hasMoreSlot)
+            bool hasBackSlot,
+            bool hasMoreSlot,
+            int clampedPage,
+            int pageCount)
         {
             string leftText;
             string rightText;
             string tooltip;
             bool isFocused = false;
 
+            int itemSlotOffset = hasBackSlot ? 1 : 0;
             int hovered = state.HoveredSlotIndex;
-            if (hovered >= 0 && hovered < itemCount)
+            int itemLocalIdx = hovered - itemSlotOffset;
+
+            if (hasBackSlot && hovered == 0)
             {
-                ExMenuItemEntry entry = currentNode.Items[startIndex + hovered];
+                leftText = clampedPage > 0 ? "カーソル中: ◀ 前のページへ戻る" : "カーソル中: ◀ 上の階層へ戻る";
+                rightText = clampedPage > 0 ? $"ページ {clampedPage}/{pageCount}" : "戻る";
+                tooltip = leftText;
+                isFocused = true;
+            }
+            else if (hasMoreSlot && hovered == itemSlotOffset + itemCount)
+            {
+                leftText = $"カーソル中: More →（次ページ {clampedPage + 2}/{pageCount}）";
+                rightText = "ページ送り";
+                tooltip = "クリックで次のページへ進みます";
+                isFocused = true;
+            }
+            else if (itemLocalIdx >= 0 && itemLocalIdx < itemCount)
+            {
+                ExMenuItemEntry entry = currentNode.Items[startIndex + itemLocalIdx];
                 string kindJa = GetShortTypeTag(entry);
                 string bitText = BuildItemBitText(entry, comp, paramLookup, out _);
                 leftText = $"カーソル中: {entry.DisplayName}";
                 rightText = $"{kindJa} / {bitText}";
                 tooltip = $"{entry.DisplayName}（{kindJa} / {bitText}）";
-                isFocused = true;
-            }
-            else if (hasMoreSlot && hovered == itemCount)
-            {
-                leftText = "カーソル中: More →（次のページ）";
-                rightText = "ページ送り";
-                tooltip = "クリックで次のページへ進みます";
                 isFocused = true;
             }
             else
@@ -685,7 +771,9 @@ namespace Sebanne.ExParamManager.Editor
                 else
                 {
                     string pathText = BuildBreadcrumbPathText(state.Path);
-                    leftText = $"階層: {pathText}";
+                    leftText = pageCount > 1 && clampedPage > 0
+                        ? $"階層: {pathText} > More ({clampedPage + 1}/{pageCount})"
+                        : $"階層: {pathText}";
                     rightText = "左クリックで詳細 / 右クリックで即操作";
                     tooltip = pathText;
                 }
@@ -719,19 +807,20 @@ namespace Sebanne.ExParamManager.Editor
             {
                 if (pageCount > 1)
                 {
+                    const string pagerTip = "ホイール内の More → / ◀ 前のページ と連動しています";
                     using (new EditorGUI.DisabledScope(clampedPage <= 0))
                     {
-                        if (GUILayout.Button("<", GUILayout.Width(24f), GUILayout.Height(20f)))
+                        if (GUILayout.Button(new GUIContent("<", pagerTip), GUILayout.Width(24f), GUILayout.Height(20f)))
                         {
                             callbacks?.OnPageChanged?.Invoke(clampedPage - 1);
                         }
                     }
 
-                    GUILayout.Label($"{clampedPage + 1} / {pageCount}", EditorStyles.miniBoldLabel, GUILayout.Width(38f), GUILayout.Height(20f));
+                    GUILayout.Label(new GUIContent($"{clampedPage + 1} / {pageCount}", pagerTip), EditorStyles.miniBoldLabel, GUILayout.Width(38f), GUILayout.Height(20f));
 
                     using (new EditorGUI.DisabledScope(clampedPage >= pageCount - 1))
                     {
-                        if (GUILayout.Button(">", GUILayout.Width(24f), GUILayout.Height(20f)))
+                        if (GUILayout.Button(new GUIContent(">", pagerTip), GUILayout.Width(24f), GUILayout.Height(20f)))
                         {
                             callbacks?.OnPageChanged?.Invoke(clampedPage + 1);
                         }
@@ -760,28 +849,38 @@ namespace Sebanne.ExParamManager.Editor
             ExMenuWheelCallbacks callbacks,
             int startIndex,
             int itemCount,
+            bool hasBackSlot,
             bool hasMoreSlot,
             int clampedPage,
             int pageCount,
             int hoveredSlot)
         {
+            int itemSlotOffset = hasBackSlot ? 1 : 0;
+
             if (evt.type == EventType.MouseDown && evt.button == 0 && canvasRect.Contains(evt.mousePosition))
             {
                 if (hoveredSlot == -2)
                 {
-                    if (state.Path.Count > 1)
+                    callbacks?.OnClearSelection?.Invoke();
+                    evt.Use();
+                    return;
+                }
+
+                if (hasBackSlot && hoveredSlot == 0)
+                {
+                    if (clampedPage > 0)
                     {
-                        callbacks?.OnNavigateBack?.Invoke();
+                        callbacks?.OnPageChanged?.Invoke(clampedPage - 1);
                     }
                     else
                     {
-                        callbacks?.OnClearSelection?.Invoke();
+                        callbacks?.OnNavigateBack?.Invoke();
                     }
                     evt.Use();
                     return;
                 }
 
-                if (hasMoreSlot && hoveredSlot == itemCount)
+                if (hasMoreSlot && hoveredSlot == itemSlotOffset + itemCount)
                 {
                     int nextPage = clampedPage + 1 < pageCount ? clampedPage + 1 : 0;
                     callbacks?.OnPageChanged?.Invoke(nextPage);
@@ -789,9 +888,10 @@ namespace Sebanne.ExParamManager.Editor
                     return;
                 }
 
-                if (hoveredSlot >= 0 && hoveredSlot < itemCount)
+                int itemLocalIdx = hoveredSlot - itemSlotOffset;
+                if (itemLocalIdx >= 0 && itemLocalIdx < itemCount)
                 {
-                    ExMenuItemEntry clicked = currentNode.Items[startIndex + hoveredSlot];
+                    ExMenuItemEntry clicked = currentNode.Items[startIndex + itemLocalIdx];
                     if (clicked.IsSubMenu && clicked.SubMenuNode != null)
                     {
                         callbacks?.OnNavigateToNode?.Invoke(clicked.SubMenuNode);
@@ -813,18 +913,26 @@ namespace Sebanne.ExParamManager.Editor
                 && canvasRect.Contains(evt.mousePosition);
             if (isContextClick)
             {
-                if (hoveredSlot >= 0 && hoveredSlot < itemCount)
+                int itemLocalIdx = hoveredSlot - itemSlotOffset;
+                if (itemLocalIdx >= 0 && itemLocalIdx < itemCount)
                 {
-                    ExMenuItemEntry entry = currentNode.Items[startIndex + hoveredSlot];
+                    ExMenuItemEntry entry = currentNode.Items[startIndex + itemLocalIdx];
                     ShowItemContextMenu(entry, comp, paramLookup, callbacks);
                     evt.Use();
                     return;
                 }
 
-                if (state.Path.Count > 1)
+                if (clampedPage > 0 || state.Path.Count > 1)
                 {
                     var menu = new GenericMenu();
-                    menu.AddItem(new GUIContent("1 つ上の階層へ戻る"), false, () => callbacks?.OnNavigateBack?.Invoke());
+                    if (clampedPage > 0)
+                    {
+                        menu.AddItem(new GUIContent("前のページへ戻る"), false, () => callbacks?.OnPageChanged?.Invoke(clampedPage - 1));
+                    }
+                    if (state.Path.Count > 1)
+                    {
+                        menu.AddItem(new GUIContent("1 つ上の階層へ戻る"), false, () => callbacks?.OnNavigateBack?.Invoke());
+                    }
                     menu.ShowAsContext();
                     evt.Use();
                 }
@@ -980,6 +1088,7 @@ namespace Sebanne.ExParamManager.Editor
 
         private static Color ResolveSliceColor(
             ExMenuItemEntry entry,
+            bool isBackSlot,
             bool isMoreSlot,
             bool isHovered,
             ExParamManagerComponent comp,
@@ -991,7 +1100,11 @@ namespace Sebanne.ExParamManager.Editor
             isHiddenOnBuild = false;
             Color c;
 
-            if (isMoreSlot)
+            if (isBackSlot)
+            {
+                c = new Color(0.16f, 0.22f, 0.30f, 0.98f);
+            }
+            else if (isMoreSlot)
             {
                 c = new Color(0.12f, 0.24f, 0.30f, 0.96f);
             }
@@ -1011,7 +1124,7 @@ namespace Sebanne.ExParamManager.Editor
                 c = ResolveLeafItemActionColor(entry, comp, paramLookup, out isPaused, out isHiddenOnBuild);
             }
 
-            if (isHovered && (entry != null || isMoreSlot))
+            if (isHovered && (entry != null || isBackSlot || isMoreSlot))
             {
                 c = new Color(
                     Mathf.Clamp01(c.r + 0.10f),
@@ -1221,25 +1334,35 @@ namespace Sebanne.ExParamManager.Editor
             Dictionary<string, ParameterSnapshot> paramLookup,
             int startIndex,
             int itemCount,
+            bool hasBackSlot,
             bool hasMoreSlot,
-            int hoveredSlot,
-            bool isSubMenu)
+            int clampedPage,
+            int pageCount,
+            int hoveredSlot)
         {
+            int itemSlotOffset = hasBackSlot ? 1 : 0;
+
             if (hoveredSlot == -2)
             {
-                return isSubMenu
-                    ? $"{currentNode.Title}\nクリックで 1 つ上の階層へ戻る"
-                    : "ルートメニュー\nクリックで選択解除（右パネルにルート配下一覧を表示）";
+                return $"{currentNode.Title}\nクリックで項目選択を解除（右パネルに配下一覧を表示）";
             }
 
-            if (hasMoreSlot && hoveredSlot == itemCount)
+            if (hasBackSlot && hoveredSlot == 0)
             {
-                return "More →\nクリックで次のページへ";
+                return clampedPage > 0
+                    ? $"前のページへ戻る（{clampedPage}/{pageCount}）"
+                    : "戻る\nクリックで 1 つ上の階層へ戻る";
             }
 
-            if (hoveredSlot >= 0 && hoveredSlot < itemCount)
+            if (hasMoreSlot && hoveredSlot == itemSlotOffset + itemCount)
             {
-                ExMenuItemEntry entry = currentNode.Items[startIndex + hoveredSlot];
+                return $"More →\nクリックで次のページへ（{clampedPage + 2}/{pageCount}）";
+            }
+
+            int itemLocalIdx = hoveredSlot - itemSlotOffset;
+            if (itemLocalIdx >= 0 && itemLocalIdx < itemCount)
+            {
+                ExMenuItemEntry entry = currentNode.Items[startIndex + itemLocalIdx];
                 string kindJa = GetShortTypeTag(entry);
                 string paramLine = entry.ParameterNames.Count > 0
                     ? "パラメータ: " + string.Join(", ", entry.ParameterNames)
@@ -1313,7 +1436,7 @@ namespace Sebanne.ExParamManager.Editor
             return string.Join(" > ", parts);
         }
 
-        private static string FitTextToWidth(GUIStyle style, string text, float maxWidth, int maxLines)
+        private string FitTextToWidth(GUIStyle style, string text, float maxWidth, int maxLines)
         {
             if (string.IsNullOrEmpty(text))
             {
@@ -1325,47 +1448,101 @@ namespace Sebanne.ExParamManager.Editor
                 return Truncate(text, 8);
             }
 
-            if (style.CalcSize(new GUIContent(text)).x <= maxWidth)
+            int widthKey = Mathf.RoundToInt(maxWidth);
+            var cacheKey = (text, widthKey, maxLines);
+            if (_fitTextCache.TryGetValue(cacheKey, out string cached))
+            {
+                return cached;
+            }
+
+            float Measure(string s) => style.CalcSize(new GUIContent(s)).x;
+            string result = maxLines <= 1
+                ? TruncateToWidth(text, Measure, maxWidth)
+                : SplitBalancedTwoLines(text, Measure, maxWidth);
+
+            if (_fitTextCache.Count >= MaxFitTextCacheEntries)
+            {
+                _fitTextCache.Clear();
+            }
+            _fitTextCache[cacheKey] = result;
+            return result;
+        }
+
+        public static string SplitBalancedTwoLines(string text, Func<string, float> measureWidth, float maxWidth)
+        {
+            if (string.IsNullOrEmpty(text) || measureWidth == null || maxWidth <= 8f)
+            {
+                return text ?? string.Empty;
+            }
+
+            if (measureWidth(text) <= maxWidth)
             {
                 return text;
             }
 
-            if (maxLines <= 1)
-            {
-                return TruncateToWidth(style, text, maxWidth);
-            }
-
-            int splitLen = TakePrefixLengthFittingWidth(style, text, maxWidth);
-            if (splitLen >= text.Length)
+            int maxFirstLen = TakePrefixLengthFitting(text, measureWidth, maxWidth);
+            if (maxFirstLen >= text.Length)
             {
                 return text;
             }
 
-            string line1 = text.Substring(0, splitLen);
-            string rest = text.Substring(splitLen).TrimStart();
+            int splitIdx = -1;
+            int minSearch = Mathf.Max(1, maxFirstLen / 2);
+            for (int i = maxFirstLen; i >= minSearch; i--)
+            {
+                char prev = text[i - 1];
+                char cur = text[i];
+                if (cur == ' ' || prev == ' ' || prev == '_' || prev == '-' || prev == '/' || (char.IsLower(prev) && char.IsUpper(cur)))
+                {
+                    splitIdx = i;
+                    break;
+                }
+            }
+
+            if (splitIdx < 0)
+            {
+                if (text.Length - maxFirstLen <= 2 && text.Length >= 5)
+                {
+                    splitIdx = Mathf.Max(1, Mathf.Min(maxFirstLen, (text.Length + 1) / 2));
+                }
+                else
+                {
+                    splitIdx = maxFirstLen;
+                }
+            }
+
+            string line1 = text.Substring(0, splitIdx).TrimEnd();
+            if (string.IsNullOrEmpty(line1))
+            {
+                line1 = text.Substring(0, maxFirstLen);
+                splitIdx = maxFirstLen;
+            }
+
+            string rest = text.Substring(splitIdx).TrimStart();
             if (string.IsNullOrEmpty(rest))
             {
                 return line1;
             }
 
-            string line2 = TruncateToWidth(style, rest, maxWidth);
+            string line2 = TruncateToWidth(rest, measureWidth, maxWidth);
             return line1 + "\n" + line2;
         }
 
-        private static string TruncateToWidth(GUIStyle style, string text, float maxWidth)
+        private static string TruncateToWidth(string text, Func<string, float> measureWidth, float maxWidth)
         {
             if (string.IsNullOrEmpty(text))
             {
                 return string.Empty;
             }
 
-            if (style.CalcSize(new GUIContent(text)).x <= maxWidth)
+            if (measureWidth(text) <= maxWidth)
             {
                 return text;
             }
 
             const string ellipsis = "…";
-            int len = TakePrefixLengthFittingWidth(style, text, Mathf.Max(4f, maxWidth - style.CalcSize(new GUIContent(ellipsis)).x));
+            float avail = Mathf.Max(4f, maxWidth - measureWidth(ellipsis));
+            int len = TakePrefixLengthFitting(text, measureWidth, avail);
             if (len <= 0)
             {
                 return ellipsis;
@@ -1374,14 +1551,14 @@ namespace Sebanne.ExParamManager.Editor
             return text.Substring(0, len) + ellipsis;
         }
 
-        private static int TakePrefixLengthFittingWidth(GUIStyle style, string text, float maxWidth)
+        private static int TakePrefixLengthFitting(string text, Func<string, float> measureWidth, float maxWidth)
         {
             int low = 0;
             int high = text.Length;
             while (low < high)
             {
                 int mid = (low + high + 1) / 2;
-                float w = style.CalcSize(new GUIContent(text.Substring(0, mid))).x;
+                float w = measureWidth(text.Substring(0, mid));
                 if (w <= maxWidth)
                 {
                     low = mid;
