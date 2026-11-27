@@ -36,6 +36,26 @@ namespace Sebanne.ExParamManager.Editor
         private const int FullCircleSegments = 64;
         private const int MaxFitTextCacheEntries = 512;
 
+        private readonly struct PendingGlyphOverlay
+        {
+            public readonly VRCExpressionsMenu.Control.ControlType ControlType;
+            public readonly Vector2 Center;
+            public readonly float Size;
+            public readonly bool IsCornerBadge;
+
+            public PendingGlyphOverlay(
+                VRCExpressionsMenu.Control.ControlType controlType,
+                Vector2 center,
+                float size,
+                bool isCornerBadge)
+            {
+                ControlType = controlType;
+                Center = center;
+                Size = size;
+                IsCornerBadge = isCornerBadge;
+            }
+        }
+
         // ドメインリロード対策のため GUIStyle・キャッシュはすべて NonSerialized
         [NonSerialized] private readonly Dictionary<(string text, int widthPx, int maxLines), string> _fitTextCache =
             new Dictionary<(string text, int widthPx, int maxLines), string>();
@@ -526,6 +546,24 @@ namespace Sebanne.ExParamManager.Editor
                     Handles.DrawAAPolyLine(3f, center + new Vector2(Mathf.Cos(r1), Mathf.Sin(r1)) * innerR, center + new Vector2(Mathf.Cos(r1), Mathf.Sin(r1)) * outerR);
                 }
 
+                // SubMenu スライスの外弧内側中央へシアン系外向きシェブロン矢印を描画
+                Handles.color = new Color(0.45f, 0.92f, 1f, 0.95f);
+                for (int i = 0; i < itemCount; i++)
+                {
+                    ExMenuItemEntry entry = currentNode.Items[startIndex + i];
+                    if (entry != null && entry.IsSubMenu)
+                    {
+                        int slotIdx = itemSlotOffset + i;
+                        float centerRad = (firstStartDeg + (slotIdx + 0.5f) * stepDeg) * Mathf.Deg2Rad;
+                        Vector2 dir = new Vector2(Mathf.Cos(centerRad), Mathf.Sin(centerRad));
+                        Vector2 tang = new Vector2(-dir.y, dir.x);
+                        Vector2 tip = center + dir * (outerR - 4.5f);
+                        Vector2 wingA = center + dir * (outerR - 9.5f) + tang * 4.5f;
+                        Vector2 wingB = center + dir * (outerR - 9.5f) - tang * 4.5f;
+                        Handles.DrawAAPolyLine(2f, wingA, tip, wingB);
+                    }
+                }
+
                 // 中央ハブ円
                 Color hubBg = hoveredSlot == -2
                     ? new Color(0.13f, 0.22f, 0.32f, 0.99f)
@@ -543,12 +581,13 @@ namespace Sebanne.ExParamManager.Editor
                 Handles.color = prevHandlesColor;
             }
 
-            // 各スライスのアイコン・ラベル・bit バッジ描画（隣接スライス間で重ならない弦幅・厚みに収める）
+            // 段階 2: 各スライスのアイコン画像・名前・bit バッジ描画（ベクタ種別記号位置を収集）
             float ringThickness = outerR - innerR;
             float midR = Mathf.Lerp(innerR, outerR, 0.54f);
             float chordW = 2f * midR * Mathf.Sin(stepDeg * 0.5f * Mathf.Deg2Rad);
             float slotW = Mathf.Clamp(chordW - 8f, 44f, 108f);
             float iconSize = Mathf.Clamp(ringThickness * 0.34f, 18f, 32f);
+            var glyphOverlays = new List<PendingGlyphOverlay>(itemCount);
 
             if (hasBackSlot)
             {
@@ -572,7 +611,7 @@ namespace Sebanne.ExParamManager.Editor
                 ExMenuItemEntry entry = currentNode.Items[startIndex + i];
                 float centerRad = (firstStartDeg + (slotIdx + 0.5f) * stepDeg) * Mathf.Deg2Rad;
                 Vector2 slotCenter = center + new Vector2(Mathf.Cos(centerRad), Mathf.Sin(centerRad)) * midR;
-                DrawSliceContent(entry, slotCenter, slotW, ringThickness, iconSize, comp, paramLookup);
+                DrawSliceContent(entry, slotCenter, slotW, ringThickness, iconSize, comp, paramLookup, glyphOverlays);
             }
 
             if (hasMoreSlot)
@@ -586,6 +625,25 @@ namespace Sebanne.ExParamManager.Editor
                 GUI.Label(moreSubRect, $"次ページ ({clampedPage + 2}/{pageCount})", _sliceTypeStyle);
             }
 
+            // 段階 3: ベクタ種別アイコン・右下バッジを最前面 Handles レイヤーでシャープに描画
+            if (glyphOverlays.Count > 0)
+            {
+                Color prevOverlayColor = Handles.color;
+                Handles.BeginGUI();
+                try
+                {
+                    for (int i = 0; i < glyphOverlays.Count; i++)
+                    {
+                        DrawControlTypeBadgeOrGlyph(glyphOverlays[i]);
+                    }
+                }
+                finally
+                {
+                    Handles.EndGUI();
+                    Handles.color = prevOverlayColor;
+                }
+            }
+
             // 中央ハブのテキスト描画（ホバー時は該当項目のフルネーム＋種別を表示）
             DrawCenterHubText(currentNode, comp, paramLookup, center, innerR, startIndex, itemCount, hasBackSlot, hasMoreSlot, clampedPage, pageCount, hoveredSlot);
         }
@@ -597,7 +655,8 @@ namespace Sebanne.ExParamManager.Editor
             float ringThickness,
             float iconSize,
             ExParamManagerComponent comp,
-            Dictionary<string, ParameterSnapshot> paramLookup)
+            Dictionary<string, ParameterSnapshot> paramLookup,
+            List<PendingGlyphOverlay> glyphOverlays)
         {
             float maxBlockH = Mathf.Max(36f, ringThickness * 0.88f);
             bool twoLineMode = ringThickness >= 64f;
@@ -624,16 +683,24 @@ namespace Sebanne.ExParamManager.Editor
             float totalH = iconH + gap + nameLineH + gap + bitH;
             float yCursor = slotCenter.y - totalH * 0.5f;
 
+            var controlType = (VRCExpressionsMenu.Control.ControlType)entry.ControlType;
             if (entry.Icon != null)
             {
                 Rect iconRect = new Rect(slotCenter.x - iconSize * 0.5f, yCursor, iconSize, iconSize);
                 GUI.DrawTexture(iconRect, entry.Icon, ScaleMode.ScaleToFit);
+                glyphOverlays.Add(new PendingGlyphOverlay(
+                    controlType,
+                    new Vector2(iconRect.xMax - 1f, iconRect.yMax - 1f),
+                    Mathf.Clamp(iconSize * 0.48f, 11f, 14f),
+                    isCornerBadge: true));
             }
             else
             {
-                string glyph = GetFallbackIconGlyph(entry);
-                Rect glyphRect = new Rect(slotCenter.x - slotW * 0.5f, yCursor, slotW, iconH);
-                GUI.Label(glyphRect, glyph, _sliceFallbackIconStyle);
+                glyphOverlays.Add(new PendingGlyphOverlay(
+                    controlType,
+                    new Vector2(slotCenter.x, yCursor + iconH * 0.5f),
+                    Mathf.Clamp(iconH * 0.86f, 13f, 20f),
+                    isCornerBadge: false));
             }
             yCursor += iconH + gap;
 
@@ -1389,18 +1456,122 @@ namespace Sebanne.ExParamManager.Editor
             }
         }
 
-        private static string GetFallbackIconGlyph(ExMenuItemEntry entry)
+        private static void DrawControlTypeBadgeOrGlyph(PendingGlyphOverlay overlay)
         {
-            switch ((VRCExpressionsMenu.Control.ControlType)entry.ControlType)
+            Color glyphColor = ResolveControlTypeColor(overlay.ControlType);
+            Vector2 c = overlay.Center;
+
+            if (overlay.IsCornerBadge)
             {
-                case VRCExpressionsMenu.Control.ControlType.SubMenu: return "📁";
-                case VRCExpressionsMenu.Control.ControlType.Toggle: return "◉";
-                case VRCExpressionsMenu.Control.ControlType.Button: return "●";
-                case VRCExpressionsMenu.Control.ControlType.RadialPuppet: return "◎";
-                case VRCExpressionsMenu.Control.ControlType.TwoAxisPuppet:
-                case VRCExpressionsMenu.Control.ControlType.FourAxisPuppet: return "✛";
-                default: return "◆";
+                float badgeRadius = overlay.Size * 0.54f;
+                Handles.color = new Color(0.06f, 0.09f, 0.14f, 0.96f);
+                Handles.DrawSolidDisc(c, Vector3.forward, badgeRadius);
+                DrawFullCircleBorder(c, badgeRadius, new Color(glyphColor.r, glyphColor.g, glyphColor.b, 0.88f), 1.3f);
             }
+
+            float s = overlay.IsCornerBadge ? overlay.Size * 0.34f : overlay.Size * 0.42f;
+            float lineW = overlay.IsCornerBadge ? 1.4f : 1.8f;
+            Handles.color = glyphColor;
+
+            switch (overlay.ControlType)
+            {
+                case VRCExpressionsMenu.Control.ControlType.SubMenu:
+                {
+                    Vector3 p0 = new Vector3(c.x - s * 0.85f, c.y - s * 0.65f, 0f);
+                    Vector3 p1 = new Vector3(c.x - s * 0.25f, c.y - s * 0.65f, 0f);
+                    Vector3 p2 = new Vector3(c.x - s * 0.05f, c.y - s * 0.35f, 0f);
+                    Vector3 p3 = new Vector3(c.x + s * 0.85f, c.y - s * 0.35f, 0f);
+                    Vector3 p4 = new Vector3(c.x + s * 0.85f, c.y + s * 0.65f, 0f);
+                    Vector3 p5 = new Vector3(c.x - s * 0.85f, c.y + s * 0.65f, 0f);
+                    Handles.DrawAAPolyLine(lineW, p0, p1, p2, p3, p4, p5, p0);
+                    break;
+                }
+
+                case VRCExpressionsMenu.Control.ControlType.Toggle:
+                {
+                    float halfW = s * 0.92f;
+                    float halfH = s * 0.48f;
+                    Vector2 leftCenter = new Vector2(c.x - halfW + halfH, c.y);
+                    Vector2 rightCenter = new Vector2(c.x + halfW - halfH, c.y);
+                    DrawArcWithSegments(leftCenter, halfH, 90f, 270f, glyphColor, lineW, 8);
+                    DrawArcWithSegments(rightCenter, halfH, -90f, 90f, glyphColor, lineW, 8);
+                    Handles.color = glyphColor;
+                    Handles.DrawAAPolyLine(lineW, new Vector2(leftCenter.x, c.y - halfH), new Vector2(rightCenter.x, c.y - halfH));
+                    Handles.DrawAAPolyLine(lineW, new Vector2(leftCenter.x, c.y + halfH), new Vector2(rightCenter.x, c.y + halfH));
+                    Handles.DrawSolidDisc(rightCenter, Vector3.forward, Mathf.Max(1.4f, halfH * 0.64f));
+                    break;
+                }
+
+                case VRCExpressionsMenu.Control.ControlType.RadialPuppet:
+                {
+                    DrawArcWithSegments(c, s * 0.78f, 135f, 405f, glyphColor, lineW, 14);
+                    Handles.color = glyphColor;
+                    Handles.DrawSolidDisc(c, Vector3.forward, Mathf.Max(1.2f, s * 0.18f));
+                    float needleRad = -45f * Mathf.Deg2Rad;
+                    Handles.DrawAAPolyLine(lineW, c, c + new Vector2(Mathf.Cos(needleRad), Mathf.Sin(needleRad)) * (s * 0.64f));
+                    break;
+                }
+
+                case VRCExpressionsMenu.Control.ControlType.TwoAxisPuppet:
+                case VRCExpressionsMenu.Control.ControlType.FourAxisPuppet:
+                {
+                    float arm = s * 0.82f;
+                    float head = s * 0.28f;
+                    Handles.DrawAAPolyLine(lineW, new Vector2(c.x - arm, c.y), new Vector2(c.x + arm, c.y));
+                    Handles.DrawAAPolyLine(lineW, new Vector2(c.x, c.y - arm), new Vector2(c.x, c.y + arm));
+                    Handles.DrawAAPolyLine(lineW, new Vector2(c.x - head, c.y - arm + head), new Vector2(c.x, c.y - arm), new Vector2(c.x + head, c.y - arm + head));
+                    Handles.DrawAAPolyLine(lineW, new Vector2(c.x - head, c.y + arm - head), new Vector2(c.x, c.y + arm), new Vector2(c.x + head, c.y + arm - head));
+                    Handles.DrawAAPolyLine(lineW, new Vector2(c.x - arm + head, c.y - head), new Vector2(c.x - arm, c.y), new Vector2(c.x - arm + head, c.y + head));
+                    Handles.DrawAAPolyLine(lineW, new Vector2(c.x + arm - head, c.y - head), new Vector2(c.x + arm, c.y), new Vector2(c.x + arm - head, c.y + head));
+                    break;
+                }
+
+                default:
+                {
+                    DrawFullCircleBorder(c, s * 0.76f, glyphColor, lineW);
+                    Handles.color = glyphColor;
+                    Handles.DrawSolidDisc(c, Vector3.forward, Mathf.Max(1.6f, s * 0.34f));
+                    break;
+                }
+            }
+        }
+
+        private static Color ResolveControlTypeColor(VRCExpressionsMenu.Control.ControlType controlType)
+        {
+            switch (controlType)
+            {
+                case VRCExpressionsMenu.Control.ControlType.SubMenu:
+                    return new Color(0.42f, 0.92f, 1f, 1f);
+                case VRCExpressionsMenu.Control.ControlType.Toggle:
+                    return new Color(0.55f, 0.96f, 0.72f, 1f);
+                case VRCExpressionsMenu.Control.ControlType.RadialPuppet:
+                    return new Color(1f, 0.80f, 0.40f, 1f);
+                case VRCExpressionsMenu.Control.ControlType.TwoAxisPuppet:
+                case VRCExpressionsMenu.Control.ControlType.FourAxisPuppet:
+                    return new Color(0.82f, 0.68f, 1f, 1f);
+                default:
+                    return new Color(0.92f, 0.96f, 1f, 1f);
+            }
+        }
+
+        private static void DrawArcWithSegments(
+            Vector2 center,
+            float radius,
+            float startDeg,
+            float endDeg,
+            Color color,
+            float width,
+            int segments)
+        {
+            Handles.color = color;
+            var pts = new Vector3[segments + 1];
+            float step = (endDeg - startDeg) / segments;
+            for (int i = 0; i <= segments; i++)
+            {
+                float rad = (startDeg + i * step) * Mathf.Deg2Rad;
+                pts[i] = center + new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)) * radius;
+            }
+            Handles.DrawAAPolyLine(width, pts);
         }
 
         private static ExMenuItemEntry FindSelectedItemInNode(ExMenuNode node, string selectedItemId)
