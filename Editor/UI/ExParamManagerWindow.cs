@@ -78,6 +78,7 @@ namespace Sebanne.ExParamManager.Editor
         [NonSerialized] private bool _prefabGroupsInitialized;
 
         private string _selectedParamKey = string.Empty;
+        private string _wheelSelectedParamKey = string.Empty;
         private Vector2 _leftScroll;
         private Vector2 _rightScroll;
         private readonly Dictionary<string, bool> _animatorGroupFoldouts = new Dictionary<string, bool>(StringComparer.Ordinal);
@@ -121,6 +122,7 @@ namespace Sebanne.ExParamManager.Editor
                 win._targetAvatar = descriptor;
                 win._selectedPrefabGroupKey = string.Empty;
                 win._selectedParamKey = string.Empty;
+                win._wheelSelectedParamKey = string.Empty;
                 win.RunScan();
             }
             win.Show();
@@ -248,6 +250,8 @@ namespace Sebanne.ExParamManager.Editor
                 _wheelCurrentNodeId = "root";
                 _wheelState.PageIndex = 0;
                 _wheelState.SelectedItemId = string.Empty;
+                _wheelSelectedParamKey = string.Empty;
+                _wheelShowSubmenuSummary = true;
                 return;
             }
 
@@ -268,7 +272,80 @@ namespace Sebanne.ExParamManager.Editor
             {
                 _wheelState.SelectedItemId = string.Empty;
             }
-            _wheelShowSubmenuSummary = string.IsNullOrEmpty(_wheelState.SelectedItemId);
+            ValidateCurrentWheelSelection();
+        }
+
+        private void ValidateCurrentWheelSelection()
+        {
+            if (_wheelState.Path.Count == 0)
+            {
+                _wheelSelectedParamKey = string.Empty;
+                _wheelShowSubmenuSummary = true;
+                return;
+            }
+
+            ExMenuNode current = _wheelState.Path[_wheelState.Path.Count - 1];
+            ExMenuItemEntry selectedItem = FindSelectedWheelItem();
+            if (selectedItem != null)
+            {
+                _wheelShowSubmenuSummary = false;
+                if (!IsWheelParamValidForNode(current, selectedItem, _wheelSelectedParamKey))
+                {
+                    _wheelSelectedParamKey = selectedItem.PrimaryParameterName;
+                }
+                return;
+            }
+
+            if (!_wheelShowSubmenuSummary && !IsWheelParamValidForNode(current, null, _wheelSelectedParamKey))
+            {
+                _wheelSelectedParamKey = string.Empty;
+                _wheelShowSubmenuSummary = true;
+            }
+            else if (string.IsNullOrEmpty(_wheelSelectedParamKey))
+            {
+                _wheelShowSubmenuSummary = true;
+            }
+        }
+
+        public static bool IsWheelParamValidForNode(ExMenuNode currentNode, ExMenuItemEntry selectedItem, string wheelSelectedParamKey)
+        {
+            if (currentNode == null || string.IsNullOrEmpty(wheelSelectedParamKey))
+            {
+                return false;
+            }
+
+            if (selectedItem != null)
+            {
+                for (int i = 0; i < selectedItem.ParameterNames.Count; i++)
+                {
+                    if (string.Equals(selectedItem.ParameterNames[i], wheelSelectedParamKey, StringComparison.Ordinal))
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            for (int i = 0; i < currentNode.UniqueParameterNames.Count; i++)
+            {
+                if (string.Equals(currentNode.UniqueParameterNames[i], wheelSelectedParamKey, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+
+            if (currentNode.ParentItem != null)
+            {
+                for (int i = 0; i < currentNode.ParentItem.ParameterNames.Count; i++)
+                {
+                    if (string.Equals(currentNode.ParentItem.ParameterNames[i], wheelSelectedParamKey, StringComparison.Ordinal))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
         }
 
         private static bool TryFindNodePath(ExMenuNode node, string targetNodeId, List<ExMenuNode> path)
@@ -516,7 +593,7 @@ namespace Sebanne.ExParamManager.Editor
                     }
 
                     float mainHeight = Mathf.Max(360f, _cachedMainAreaHeight);
-                    float minTop = _viewMode == ViewMode.ExMenuWheel ? 220f : 120f;
+                    float minTop = _viewMode == ViewMode.ExMenuWheel ? Mathf.Min(256f, mainHeight * 0.56f) : 120f;
                     float maxTopHeight = Mathf.Max(minTop, mainHeight - HorizontalSplitterHeight - 130f);
                     float topHeight = Mathf.Clamp(mainHeight * _topPaneRatio, minTop, maxTopHeight);
                     float fullWidth = Mathf.Max(320f, position.width - 16f);
@@ -570,6 +647,10 @@ namespace Sebanne.ExParamManager.Editor
                     if (mode == ViewMode.ParameterList)
                     {
                         EnsureValidSelection();
+                    }
+                    else
+                    {
+                        ValidateCurrentWheelSelection();
                     }
                 }
             }
@@ -678,6 +759,7 @@ namespace Sebanne.ExParamManager.Editor
                             _targetAvatar = nextAvatar;
                             _selectedPrefabGroupKey = string.Empty;
                             _selectedParamKey = string.Empty;
+                            _wheelSelectedParamKey = string.Empty;
                             _autoRescanDisabledForPerformance = false;
                             RunScan();
                         }
@@ -814,13 +896,16 @@ namespace Sebanne.ExParamManager.Editor
                 bool wrapTabs = position.width < 640f;
                 bool narrowSearch = position.width < 580f;
 
+                bool hasSdk3106 = EnvironmentCapabilities.HasVrcSdk3106;
+                string reducibleTabLabel = BuildReducibleTabLabel(reducibleCount, hasSdk3106, wrapTabs);
+
                 // クイック絞り込みタブ行（狭い幅では 2 行折り返し）
                 if (!wrapTabs)
                 {
                     using (new EditorGUILayout.HorizontalScope())
                     {
                         DrawQuickTabButton(QuickFilterTab.All, $"すべて ({totalCount})");
-                        DrawQuickTabButton(QuickFilterTab.Reducible, $"減らせそう ({reducibleCount})");
+                        DrawQuickTabButton(QuickFilterTab.Reducible, reducibleTabLabel);
                         DrawQuickTabButton(QuickFilterTab.UnusedCandidate, $"未使用かも ({unusedCount})");
                         DrawQuickTabButton(QuickFilterTab.ChangedOnly, $"変更あり ({changedCount})");
                         DrawQuickTabButton(QuickFilterTab.Protected, $"注意あり ({protectedCount})");
@@ -847,7 +932,7 @@ namespace Sebanne.ExParamManager.Editor
                     using (new EditorGUILayout.HorizontalScope())
                     {
                         DrawQuickTabButton(QuickFilterTab.All, $"すべて ({totalCount})");
-                        DrawQuickTabButton(QuickFilterTab.Reducible, $"減らせそう ({reducibleCount})");
+                        DrawQuickTabButton(QuickFilterTab.Reducible, reducibleTabLabel);
                         DrawQuickTabButton(QuickFilterTab.UnusedCandidate, $"未使用かも ({unusedCount})");
                     }
                     using (new EditorGUILayout.HorizontalScope())
@@ -1567,10 +1652,13 @@ namespace Sebanne.ExParamManager.Editor
         {
             EditorGUILayout.LabelField("ExParam Manager ガイド", _sectionHeaderStyle);
             EditorGUILayout.Space(4f);
+            string tabHint = EnvironmentCapabilities.HasVrcSdk3106
+                ? "「減らせそう」「未使用かも」"
+                : "「未使用かも」「縮小候補 (SDK 3.10.6+)」";
             EditorGUILayout.HelpBox(
                 "使い方 3 ステップ:\n"
                 + "1. 左の一覧から気になるパラメータをクリックします（メニュー名も表示されます）。\n"
-                + "2. 上のタブ「減らせそう」「未使用かも」で節約候補をすぐに見つけられます。\n"
+                + $"2. 上のタブ{tabHint}で節約候補をすぐに見つけられます。\n"
                 + "3. 右パネルで「削除」「自分だけ」「bit縮小」を選び、そのままアップロードすれば非破壊で適用されます。",
                 MessageType.Info);
 
@@ -1746,14 +1834,20 @@ namespace Sebanne.ExParamManager.Editor
 
                 if (_showActionGuide)
                 {
-                    EditorGUILayout.HelpBox(
-                        "各方法の違い（選んだだけではアップロードされません）:\n"
-                        + "・そのまま: 変更しません。迷ったらこのままが安全です。\n"
-                        + "・削除 (0b): 使わない衣装・ギミック向け。ビルド時にパラメータを消し、専用メニューも隠します（状態保存 Saved は外れます）。\n"
-                        + "・自分だけ (0b): 自分の画面では動きますが、他のプレイヤーからは見えなくなります。\n"
-                        + "・bit縮小 (実験): SDK 3.10.6 以降で消費 bit を 2〜8 bit に減らします。「実験」は VRChat の 2 クライアント間同期が未検証のためです。\n"
-                        + "・戻し方: シーンのアバターに設定用コンポーネントを追加します。元の設定アセットは変更しないため、コンポーネントを外して再アップロードすれば元に戻せます。",
-                        MessageType.Info);
+                    using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+                    {
+                        EditorGUILayout.LabelField("各方法の違い（選んだだけではアップロードされません）", EditorStyles.boldLabel);
+                        EditorGUILayout.Space(2f);
+                        EditorGUILayout.LabelField("・そのまま: 変更しません。迷ったらこのままが安全です。", EditorStyles.wordWrappedLabel);
+                        EditorGUILayout.Space(2f);
+                        EditorGUILayout.LabelField("・削除 (0b): 使わない衣装・ギミック向け。ビルド時にパラメータを消し、専用メニューも隠します（状態保存 Saved は外れます）。", EditorStyles.wordWrappedLabel);
+                        EditorGUILayout.Space(2f);
+                        EditorGUILayout.LabelField("・自分だけ (0b): 自分の画面では動きますが、他のプレイヤーからは見えなくなります。", EditorStyles.wordWrappedLabel);
+                        EditorGUILayout.Space(2f);
+                        EditorGUILayout.LabelField("・bit縮小 (実験): SDK 3.10.6 以降で消費 bit を 2〜8 bit に減らします（「実験」は VRChat の 2 クライアント間同期が未検証のためです）。", EditorStyles.wordWrappedLabel);
+                        EditorGUILayout.Space(2f);
+                        EditorGUILayout.LabelField("・戻し方: 元の設定アセットは変更しないため、コンポーネントを外して再アップロードすれば元に戻せます。", EditorStyles.wordWrappedLabel);
+                    }
                 }
 
                 bool canResizeBitWidth = !isBool && EnvironmentCapabilities.HasVrcSdk3106;
@@ -2533,7 +2627,7 @@ namespace Sebanne.ExParamManager.Editor
                         _wheelState.PageIndex = 0;
                         _wheelState.SelectedItemId = string.Empty;
                         _wheelShowSubmenuSummary = true;
-                        _selectedParamKey = node.ParentItem != null ? node.ParentItem.PrimaryParameterName : string.Empty;
+                        _wheelSelectedParamKey = node.ParentItem != null ? node.ParentItem.PrimaryParameterName : string.Empty;
                         Repaint();
                     };
                     Repaint();
@@ -2550,7 +2644,7 @@ namespace Sebanne.ExParamManager.Editor
                             _wheelState.PageIndex = 0;
                             _wheelState.SelectedItemId = string.Empty;
                             _wheelShowSubmenuSummary = true;
-                            _selectedParamKey = cur.ParentItem != null ? cur.ParentItem.PrimaryParameterName : string.Empty;
+                            _wheelSelectedParamKey = cur.ParentItem != null ? cur.ParentItem.PrimaryParameterName : string.Empty;
                             Repaint();
                         }
                     };
@@ -2568,7 +2662,7 @@ namespace Sebanne.ExParamManager.Editor
                             _wheelState.PageIndex = 0;
                             _wheelState.SelectedItemId = string.Empty;
                             _wheelShowSubmenuSummary = true;
-                            _selectedParamKey = cur.ParentItem != null ? cur.ParentItem.PrimaryParameterName : string.Empty;
+                            _wheelSelectedParamKey = cur.ParentItem != null ? cur.ParentItem.PrimaryParameterName : string.Empty;
                             Repaint();
                         }
                     };
@@ -2590,14 +2684,9 @@ namespace Sebanne.ExParamManager.Editor
                     {
                         _wheelState.SelectedItemId = item.ItemId;
                         _wheelShowSubmenuSummary = false;
-                        if (!string.IsNullOrEmpty(item.PrimaryParameterName))
-                        {
-                            _selectedParamKey = item.PrimaryParameterName;
-                        }
-                        else
-                        {
-                            _selectedParamKey = string.Empty;
-                        }
+                        _wheelSelectedParamKey = !string.IsNullOrEmpty(item.PrimaryParameterName)
+                            ? item.PrimaryParameterName
+                            : string.Empty;
                         Repaint();
                     };
                     Repaint();
@@ -2608,7 +2697,7 @@ namespace Sebanne.ExParamManager.Editor
                     {
                         _wheelState.SelectedItemId = string.Empty;
                         _wheelShowSubmenuSummary = true;
-                        _selectedParamKey = string.Empty;
+                        _wheelSelectedParamKey = string.Empty;
                         Repaint();
                     };
                     Repaint();
@@ -2616,7 +2705,7 @@ namespace Sebanne.ExParamManager.Editor
                 OnApplyParameterAction = (param, action) =>
                 {
                     ApplyParameterAction(comp, param, action);
-                    _selectedParamKey = param.EffectiveName;
+                    _wheelSelectedParamKey = param.EffectiveName;
                     Repaint();
                 },
                 OnPingTarget = PingAndSelect,
@@ -2673,29 +2762,26 @@ namespace Sebanne.ExParamManager.Editor
                     return;
                 }
 
+                ValidateCurrentWheelSelection();
                 ExMenuItemEntry selectedItem = FindSelectedWheelItem();
+                ParameterSnapshot directParam = null;
+                bool showDirectParam = selectedItem == null
+                    && !_wheelShowSubmenuSummary
+                    && !string.IsNullOrEmpty(_wheelSelectedParamKey)
+                    && IsWheelParamValidForNode(currentNode, null, _wheelSelectedParamKey)
+                    && _paramLookup.TryGetValue(_wheelSelectedParamKey, out directParam);
+
+                DrawWheelDetailContextHeader(comp, currentNode, selectedItem, directParam);
 
                 _rightScroll = EditorGUILayout.BeginScrollView(_rightScroll);
                 try
                 {
                     if (selectedItem != null)
                     {
-                        DrawSelectedWheelItemDetail(comp, currentNode, selectedItem, narrowDetail);
+                        DrawSelectedWheelItemDetail(comp, selectedItem, narrowDetail);
                     }
-                    else if (!_wheelShowSubmenuSummary
-                        && !string.IsNullOrEmpty(_selectedParamKey)
-                        && _paramLookup.TryGetValue(_selectedParamKey, out ParameterSnapshot directParam))
+                    else if (showDirectParam && directParam != null)
                     {
-                        if (GUILayout.Button($"← 「{currentNode.Title}」配下のパラメータ一覧へ戻る", EditorStyles.miniButton, GUILayout.Height(22f)))
-                        {
-                            _pendingUiAction = () =>
-                            {
-                                _wheelShowSubmenuSummary = true;
-                                Repaint();
-                            };
-                            Repaint();
-                        }
-                        EditorGUILayout.Space(4f);
                         DrawSharedParameterWarningIfNeeded(directParam);
                         ParameterRule rule = comp != null ? comp.FindRule(directParam.EffectiveName, directParam.SourceComponent) : null;
                         DrawDetailOverviewCard(directParam);
@@ -2718,33 +2804,99 @@ namespace Sebanne.ExParamManager.Editor
             }
         }
 
-        private void DrawSelectedWheelItemDetail(
+        private string BuildWheelBreadcrumbPathText()
+        {
+            if (_wheelState.Path.Count == 0)
+            {
+                return "ルートメニュー";
+            }
+
+            var titles = new string[_wheelState.Path.Count];
+            for (int i = 0; i < _wheelState.Path.Count; i++)
+            {
+                titles[i] = _wheelState.Path[i].Title;
+            }
+            return string.Join(" > ", titles);
+        }
+
+        private void DrawWheelDetailContextHeader(
             ExParamManagerComponent comp,
             ExMenuNode currentNode,
             ExMenuItemEntry selectedItem,
-            bool narrowDetail)
+            ParameterSnapshot directParam)
         {
-            using (new EditorGUILayout.HorizontalScope())
+            string breadcrumbPath = BuildWheelBreadcrumbPathText();
+            using (new EditorGUILayout.HorizontalScope(EditorStyles.helpBox))
             {
-                if (GUILayout.Button($"← 「{currentNode.Title}」全体を見る", EditorStyles.miniButton, GUILayout.Height(20f)))
+                Rect accentRect = GUILayoutUtility.GetRect(4f, 22f, GUILayout.Width(4f), GUILayout.ExpandHeight(true));
+                if (Event.current.type == EventType.Repaint)
                 {
-                    _pendingUiAction = () =>
-                    {
-                        _wheelState.SelectedItemId = string.Empty;
-                        _wheelShowSubmenuSummary = true;
-                        Repaint();
-                    };
-                    Repaint();
+                    EditorGUI.DrawRect(accentRect, new Color(0.28f, 0.82f, 0.98f, 1f));
                 }
 
-                if (selectedItem.TargetObject != null && GUILayout.Button("メニューの場所を見る", EditorStyles.miniButton, GUILayout.Width(124f), GUILayout.Height(20f)))
+                if (selectedItem != null)
                 {
-                    PingAndSelect(selectedItem.TargetObject);
+                    using (new EditorGUILayout.VerticalScope(GUILayout.ExpandWidth(true)))
+                    {
+                        EditorGUILayout.LabelField($"◉ ホイール選択中: {breadcrumbPath} > {selectedItem.DisplayName}", _boldNameStyle);
+                    }
+
+                    if (GUILayout.Button("← 階層一覧へ", EditorStyles.miniButton, GUILayout.Width(92f), GUILayout.Height(20f)))
+                    {
+                        _pendingUiAction = () =>
+                        {
+                            _wheelState.SelectedItemId = string.Empty;
+                            _wheelShowSubmenuSummary = true;
+                            _wheelSelectedParamKey = string.Empty;
+                            Repaint();
+                        };
+                        Repaint();
+                    }
+
+                    if (selectedItem.TargetObject != null && GUILayout.Button("場所を見る", EditorStyles.miniButton, GUILayout.Width(74f), GUILayout.Height(20f)))
+                    {
+                        PingAndSelect(selectedItem.TargetObject);
+                    }
+                }
+                else if (!_wheelShowSubmenuSummary && directParam != null)
+                {
+                    using (new EditorGUILayout.VerticalScope(GUILayout.ExpandWidth(true)))
+                    {
+                        EditorGUILayout.LabelField($"◉ 「{currentNode.Title}」内のパラメータ: {directParam.EffectiveName}", _boldNameStyle);
+                    }
+
+                    if (GUILayout.Button("← 階層一覧へ", EditorStyles.miniButton, GUILayout.Width(92f), GUILayout.Height(20f)))
+                    {
+                        _pendingUiAction = () =>
+                        {
+                            _wheelShowSubmenuSummary = true;
+                            _wheelSelectedParamKey = string.Empty;
+                            Repaint();
+                        };
+                        Repaint();
+                    }
+                }
+                else
+                {
+                    int afterBits = ExMenuWheelDrawer.ComputeNodeAfterBits(currentNode, comp, _paramLookup);
+                    string bitInfo = currentNode.TotalBeforeBits != afterBits
+                        ? $"配下 {currentNode.UniqueParameterNames.Count} 件 / 合計 {currentNode.TotalBeforeBits}b → {afterBits}b"
+                        : $"配下 {currentNode.UniqueParameterNames.Count} 件 / 合計 {currentNode.TotalBeforeBits}b";
+
+                    using (new EditorGUILayout.VerticalScope(GUILayout.ExpandWidth(true)))
+                    {
+                        EditorGUILayout.LabelField($"📁 表示中の階層: {breadcrumbPath}", _boldNameStyle);
+                        EditorGUILayout.LabelField(bitInfo, _subLabelStyle);
+                    }
                 }
             }
+        }
 
-            EditorGUILayout.Space(4f);
-
+        private void DrawSelectedWheelItemDetail(
+            ExParamManagerComponent comp,
+            ExMenuItemEntry selectedItem,
+            bool narrowDetail)
+        {
             if (selectedItem.ParameterNames.Count == 0)
             {
                 using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
@@ -2767,12 +2919,12 @@ namespace Sebanne.ExParamManager.Editor
                         for (int i = 0; i < selectedItem.ParameterNames.Count; i++)
                         {
                             string pName = selectedItem.ParameterNames[i];
-                            bool active = string.Equals(_selectedParamKey, pName, StringComparison.Ordinal);
+                            bool active = string.Equals(_wheelSelectedParamKey, pName, StringComparison.Ordinal);
                             Color prev = GUI.backgroundColor;
                             if (active) GUI.backgroundColor = new Color(0.32f, 0.58f, 0.90f, 1f);
                             if (GUILayout.Button(pName, EditorStyles.miniButton, GUILayout.Height(20f)))
                             {
-                                _selectedParamKey = pName;
+                                _wheelSelectedParamKey = pName;
                             }
                             GUI.backgroundColor = prev;
                         }
@@ -2781,8 +2933,8 @@ namespace Sebanne.ExParamManager.Editor
                 EditorGUILayout.Space(4f);
             }
 
-            string targetName = !string.IsNullOrEmpty(_selectedParamKey) && selectedItem.ParameterNames.Contains(_selectedParamKey)
-                ? _selectedParamKey
+            string targetName = !string.IsNullOrEmpty(_wheelSelectedParamKey) && selectedItem.ParameterNames.Contains(_wheelSelectedParamKey)
+                ? _wheelSelectedParamKey
                 : selectedItem.PrimaryParameterName;
 
             if (!_paramLookup.TryGetValue(targetName, out ParameterSnapshot p))
@@ -2837,7 +2989,7 @@ namespace Sebanne.ExParamManager.Editor
                             {
                                 _wheelState.SelectedItemId = string.Empty;
                                 _wheelShowSubmenuSummary = false;
-                                _selectedParamKey = pName;
+                                _wheelSelectedParamKey = pName;
                                 Repaint();
                             };
                             Repaint();
@@ -2893,19 +3045,28 @@ namespace Sebanne.ExParamManager.Editor
                         string exclNote = excludedCount > 0 ? $"（共有・保護 {excludedCount} 件は自動除外）" : string.Empty;
                         EditorGUILayout.LabelField($"安全一括操作（対象 {safeTargets.Count} 件{exclNote}）", EditorStyles.miniBoldLabel);
 
+                        CalculateBatchActionSavings(comp, safeTargets, ParameterAction.Remove, out int removeSavings, out int totalOrigBits);
+                        CalculateBatchActionSavings(comp, safeTargets, ParameterAction.MakeLocal, out int localSavings, out _);
+                        string removeLabel = BuildSubmenuBatchButtonLabel(ParameterAction.Remove, safeTargets.Count, removeSavings);
+                        string localLabel = BuildSubmenuBatchButtonLabel(ParameterAction.MakeLocal, safeTargets.Count, localSavings);
+                        string removeTip = $"対象 {safeTargets.Count} 件（元合計 {totalOrigBits}b）の同期を 0 bit にし、ビルド時にパラメータと専用メニューを非表示にします（元アセット無変更）。";
+                        string localTip = $"対象 {safeTargets.Count} 件（元合計 {totalOrigBits}b）の同期を 0 bit にします（自分の画面では動作し、他プレイヤーには同期されません）。";
+
                         if (!narrowDetail)
                         {
                             using (new EditorGUILayout.HorizontalScope())
                             {
-                                DrawSubmenuBatchButton(comp, safeTargets, ParameterAction.Remove, $"まとめて削除 (0b) ({safeTargets.Count}件)", new Color(0.85f, 0.35f, 0.35f, 1f));
-                                DrawSubmenuBatchButton(comp, safeTargets, ParameterAction.MakeLocal, $"まとめて自分だけ (0b) ({safeTargets.Count}件)", new Color(0.32f, 0.62f, 0.92f, 1f));
+                                DrawSubmenuBatchButton(comp, safeTargets, ParameterAction.Remove, removeLabel, removeTip, new Color(0.85f, 0.35f, 0.35f, 1f));
+                                DrawSubmenuBatchButton(comp, safeTargets, ParameterAction.MakeLocal, localLabel, localTip, new Color(0.32f, 0.62f, 0.92f, 1f));
                             }
                         }
                         else
                         {
-                            DrawSubmenuBatchButton(comp, safeTargets, ParameterAction.Remove, $"まとめて削除 (0b) ({safeTargets.Count}件)", new Color(0.85f, 0.35f, 0.35f, 1f));
-                            DrawSubmenuBatchButton(comp, safeTargets, ParameterAction.MakeLocal, $"まとめて自分だけ (0b) ({safeTargets.Count}件)", new Color(0.32f, 0.62f, 0.92f, 1f));
+                            DrawSubmenuBatchButton(comp, safeTargets, ParameterAction.Remove, removeLabel, removeTip, new Color(0.85f, 0.35f, 0.35f, 1f));
+                            DrawSubmenuBatchButton(comp, safeTargets, ParameterAction.MakeLocal, localLabel, localTip, new Color(0.32f, 0.62f, 0.92f, 1f));
                         }
+
+                        EditorGUILayout.LabelField("削除: 同期 0b＋メニュー非表示 ／ 自分だけ: 同期 0b・自分の画面のみ動作", _wrappedMiniStyle);
                     }
                     else
                     {
@@ -2941,7 +3102,7 @@ namespace Sebanne.ExParamManager.Editor
                             {
                                 _wheelState.SelectedItemId = string.Empty;
                                 _wheelShowSubmenuSummary = false;
-                                _selectedParamKey = pName;
+                                _wheelSelectedParamKey = pName;
                                 Repaint();
                             };
                             Repaint();
@@ -2959,11 +3120,12 @@ namespace Sebanne.ExParamManager.Editor
             List<ParameterSnapshot> targets,
             ParameterAction action,
             string label,
+            string tooltip,
             Color tint)
         {
             Color prev = GUI.backgroundColor;
             GUI.backgroundColor = tint;
-            if (GUILayout.Button(label, GUILayout.Height(22f)))
+            if (GUILayout.Button(new GUIContent(label, tooltip), GUILayout.Height(22f)))
             {
                 ExParamManagerEditor.RecordEdit(comp, $"Batch {action} Submenu Parameters");
                 for (int i = 0; i < targets.Count; i++)
@@ -2980,6 +3142,56 @@ namespace Sebanne.ExParamManager.Editor
                 }
             }
             GUI.backgroundColor = prev;
+        }
+
+        public static void CalculateBatchActionSavings(
+            ExParamManagerComponent comp,
+            IReadOnlyList<ParameterSnapshot> targets,
+            ParameterAction action,
+            out int additionalSavingsBits,
+            out int totalOriginalBits)
+        {
+            additionalSavingsBits = 0;
+            totalOriginalBits = 0;
+            if (targets == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < targets.Count; i++)
+            {
+                ParameterSnapshot p = targets[i];
+                if (p == null)
+                {
+                    continue;
+                }
+
+                totalOriginalBits += p.EffectiveBitCost;
+                ParameterRule rule = comp != null ? comp.FindRule(p.EffectiveName, p.SourceComponent) : null;
+                int currentAfter = EstimateSingleAfterBit(comp, p, rule);
+                int nextAfter = (action == ParameterAction.Remove || action == ParameterAction.MakeLocal) ? 0 : currentAfter;
+                additionalSavingsBits += Mathf.Max(0, currentAfter - nextAfter);
+            }
+        }
+
+        public static string BuildSubmenuBatchButtonLabel(ParameterAction action, int targetCount, int additionalSavingsBits)
+        {
+            string verb = action == ParameterAction.MakeLocal ? "まとめて自分だけ" : "まとめて削除";
+            return additionalSavingsBits > 0
+                ? $"{verb}（{targetCount}件 / -{additionalSavingsBits}b）"
+                : $"{verb}（{targetCount}件・適用後 0b）";
+        }
+
+        public static string BuildReducibleTabLabel(int reducibleCount, bool hasSdk3106, bool compact)
+        {
+            if (hasSdk3106)
+            {
+                return $"減らせそう ({reducibleCount})";
+            }
+
+            return compact
+                ? $"縮小候補 ({reducibleCount}・3.10.6+)"
+                : $"縮小候補 ({reducibleCount}・SDK 3.10.6+)";
         }
 
         private bool IsSafeSubmenuExclusiveParameter(ExMenuNode currentNode, ParameterSnapshot p)

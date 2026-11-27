@@ -28,62 +28,88 @@ namespace Sebanne.ExParamManager.Editor
     }
 
     /// <summary>
-    /// VRChat 実機風の 8 枠円形 Expression Menu ホイールを IMGUI + Handles で描画するドロワー。
+    /// VRChat Action Menu 風の 8 枠円形 Expression Menu ホイールを IMGUI + Handles で描画するドロワー。
     /// </summary>
     public sealed class ExMenuWheelDrawer
     {
         private const int ArcSegmentsPerSlice = 10;
+        private const int FullCircleSegments = 64;
 
         // ドメインリロード対策のため GUIStyle はすべて NonSerialized
         [NonSerialized] private GUIStyle _sliceNameStyle;
+        [NonSerialized] private GUIStyle _sliceFallbackIconStyle;
         [NonSerialized] private GUIStyle _sliceTypeStyle;
         [NonSerialized] private GUIStyle _sliceBitStyle;
         [NonSerialized] private GUIStyle _sliceBitSavedStyle;
         [NonSerialized] private GUIStyle _hubTitleStyle;
         [NonSerialized] private GUIStyle _hubSubStyle;
+        [NonSerialized] private GUIStyle _hubHoverNameStyle;
+        [NonSerialized] private GUIStyle _hubHoverSubStyle;
+        [NonSerialized] private GUIStyle _focusTitleStyle;
+        [NonSerialized] private GUIStyle _focusSubStyle;
+        [NonSerialized] private GUIStyle _slimInfoStyle;
         [NonSerialized] private GUIStyle _breadcrumbActiveStyle;
 
         private void EnsureStyles()
         {
             if (_sliceNameStyle != null
+                && _sliceFallbackIconStyle != null
                 && _sliceTypeStyle != null
                 && _sliceBitStyle != null
                 && _sliceBitSavedStyle != null
                 && _hubTitleStyle != null
                 && _hubSubStyle != null
+                && _hubHoverNameStyle != null
+                && _hubHoverSubStyle != null
+                && _focusTitleStyle != null
+                && _focusSubStyle != null
+                && _slimInfoStyle != null
                 && _breadcrumbActiveStyle != null)
             {
                 return;
             }
+
+            bool isPro = EditorGUIUtility.isProSkin;
+            Color primaryLabelColor = isPro ? new Color(0.95f, 0.96f, 0.98f, 1f) : new Color(0.10f, 0.12f, 0.16f, 1f);
+            Color secondaryLabelColor = isPro ? new Color(0.70f, 0.84f, 0.96f, 1f) : new Color(0.14f, 0.42f, 0.66f, 1f);
 
             _sliceNameStyle = new GUIStyle(EditorStyles.miniBoldLabel)
             {
                 alignment = TextAnchor.MiddleCenter,
                 wordWrap = true,
                 clipping = TextClipping.Clip,
-                normal = { textColor = new Color(0.95f, 0.96f, 0.98f, 1f) },
-                hover = { textColor = new Color(0.95f, 0.96f, 0.98f, 1f) },
+                fontSize = 10,
+                normal = { textColor = new Color(0.95f, 0.97f, 1f, 1f) },
+                hover = { textColor = new Color(0.95f, 0.97f, 1f, 1f) },
+            };
+
+            _sliceFallbackIconStyle = new GUIStyle(EditorStyles.boldLabel)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontSize = 15,
+                normal = { textColor = new Color(0.68f, 0.90f, 1f, 0.95f) },
+                hover = { textColor = new Color(0.68f, 0.90f, 1f, 0.95f) },
             };
 
             _sliceTypeStyle = new GUIStyle(EditorStyles.miniLabel)
             {
                 alignment = TextAnchor.MiddleCenter,
                 fontSize = 10,
-                normal = { textColor = new Color(0.76f, 0.80f, 0.86f, 1f) },
+                normal = { textColor = new Color(0.68f, 0.85f, 0.96f, 1f) },
             };
 
             _sliceBitStyle = new GUIStyle(EditorStyles.miniBoldLabel)
             {
                 alignment = TextAnchor.MiddleCenter,
                 fontSize = 10,
-                normal = { textColor = new Color(0.86f, 0.90f, 0.95f, 1f) },
+                normal = { textColor = new Color(0.84f, 0.90f, 0.96f, 1f) },
             };
 
             _sliceBitSavedStyle = new GUIStyle(EditorStyles.miniBoldLabel)
             {
                 alignment = TextAnchor.MiddleCenter,
                 fontSize = 10,
-                normal = { textColor = new Color(0.45f, 0.94f, 0.62f, 1f) },
+                normal = { textColor = new Color(0.45f, 0.95f, 0.64f, 1f) },
             };
 
             _hubTitleStyle = new GUIStyle(EditorStyles.boldLabel)
@@ -91,20 +117,63 @@ namespace Sebanne.ExParamManager.Editor
                 alignment = TextAnchor.MiddleCenter,
                 wordWrap = true,
                 clipping = TextClipping.Clip,
-                normal = { textColor = new Color(0.95f, 0.97f, 1f, 1f) },
+                fontSize = 11,
+                normal = { textColor = new Color(0.96f, 0.98f, 1f, 1f) },
             };
 
             _hubSubStyle = new GUIStyle(EditorStyles.miniBoldLabel)
             {
                 alignment = TextAnchor.MiddleCenter,
                 wordWrap = true,
-                normal = { textColor = new Color(0.74f, 0.86f, 0.98f, 1f) },
+                fontSize = 10,
+                normal = { textColor = new Color(0.56f, 0.88f, 1f, 1f) },
+            };
+
+            _hubHoverNameStyle = new GUIStyle(EditorStyles.boldLabel)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                wordWrap = true,
+                clipping = TextClipping.Clip,
+                fontSize = 11,
+                normal = { textColor = new Color(0.98f, 0.99f, 1f, 1f) },
+            };
+
+            _hubHoverSubStyle = new GUIStyle(EditorStyles.miniBoldLabel)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                wordWrap = true,
+                fontSize = 10,
+                normal = { textColor = new Color(0.55f, 0.92f, 1f, 1f) },
+            };
+
+            _focusTitleStyle = new GUIStyle(EditorStyles.miniBoldLabel)
+            {
+                alignment = TextAnchor.MiddleLeft,
+                clipping = TextClipping.Clip,
+                fontSize = 11,
+                normal = { textColor = primaryLabelColor },
+                hover = { textColor = primaryLabelColor },
+            };
+
+            _focusSubStyle = new GUIStyle(EditorStyles.miniBoldLabel)
+            {
+                alignment = TextAnchor.MiddleRight,
+                clipping = TextClipping.Clip,
+                fontSize = 10,
+                normal = { textColor = secondaryLabelColor },
+                hover = { textColor = secondaryLabelColor },
+            };
+
+            _slimInfoStyle = new GUIStyle(EditorStyles.miniLabel)
+            {
+                alignment = TextAnchor.MiddleLeft,
+                clipping = TextClipping.Clip,
             };
 
             _breadcrumbActiveStyle = new GUIStyle(EditorStyles.miniBoldLabel)
             {
                 alignment = TextAnchor.MiddleLeft,
-                normal = { textColor = EditorGUIUtility.isProSkin ? new Color(0.95f, 0.96f, 0.98f, 1f) : new Color(0.10f, 0.12f, 0.16f, 1f) },
+                normal = { textColor = primaryLabelColor },
             };
         }
 
@@ -136,9 +205,15 @@ namespace Sebanne.ExParamManager.Editor
 
                 if (scan.VrcFuryComponentCount > 0)
                 {
-                    EditorGUILayout.HelpBox(
-                        $"VRCFury コンポーネントを {scan.VrcFuryComponentCount} 件検出（VRCFury 由来の動的メニューは Edit Mode 表示対象外です）",
-                        MessageType.Info);
+                    string vfTip = "VRCFury 由来の動的メニューは Edit Mode 表示対象外です。パラメータ一覧やビルドログで確認できます。";
+                    using (new EditorGUILayout.HorizontalScope(EditorStyles.helpBox, GUILayout.Height(18f)))
+                    {
+                        GUILayout.Label(
+                            new GUIContent($"ⓘ VRCFury {scan.VrcFuryComponentCount} 件検出（動的メニューは Edit Mode 対象外）", vfTip),
+                            _slimInfoStyle,
+                            GUILayout.ExpandWidth(true),
+                            GUILayout.Height(15f));
+                    }
                 }
 
                 if (currentNode.TruncatedByCycleOrDepth)
@@ -171,6 +246,7 @@ namespace Sebanne.ExParamManager.Editor
                         pageCount);
                 }
 
+                DrawFocusStatusStrip(currentNode, comp, state, paramLookup, startIndex, itemCount, hasMoreSlot);
                 DrawFooterBar(scan, clampedPage, pageCount, callbacks, paneWidth < 460f);
             }
         }
@@ -254,8 +330,8 @@ namespace Sebanne.ExParamManager.Editor
                 return;
             }
 
-            float outerR = Mathf.Max(68f, size * 0.45f);
-            float innerR = outerR * 0.34f;
+            float outerR = Mathf.Max(66f, size * 0.46f);
+            float innerR = outerR * 0.36f;
             Vector2 center = canvasRect.center;
 
             int totalVisibleSlots = itemCount + (hasMoreSlot ? 1 : 0);
@@ -357,49 +433,58 @@ namespace Sebanne.ExParamManager.Editor
 
                     if (isPaused)
                     {
-                        DrawSliceArcBorder(center, outerR - 1.5f, aStart + 1f, aEnd - 1f, new Color(0.95f, 0.78f, 0.28f, 0.95f), 2f);
+                        DrawSliceArcBorder(center, outerR - 2.5f, aStart + 1.5f, aEnd - 1.5f, new Color(0.95f, 0.78f, 0.28f, 0.95f), 2f);
                     }
                     else if (isHiddenOnBuild)
                     {
-                        DrawSliceArcBorder(center, outerR - 1.5f, aStart + 1f, aEnd - 1f, new Color(0.92f, 0.36f, 0.36f, 0.85f), 1.5f);
+                        DrawSliceArcBorder(center, outerR - 2.5f, aStart + 1.5f, aEnd - 1.5f, new Color(0.92f, 0.36f, 0.36f, 0.85f), 1.5f);
                     }
                 }
 
-                // 境界線とリング枠
-                Handles.color = new Color(0.85f, 0.90f, 0.98f, 0.28f);
-                Handles.DrawWireDisc(center, Vector3.forward, outerR);
+                // スライス境界線とくっきりシアン外周リング（Action Menu 風）
+                Handles.color = new Color(0.32f, 0.74f, 0.92f, 0.35f);
                 for (int i = 0; i < slotCount; i++)
                 {
                     float rad = (firstStartDeg + i * stepDeg) * Mathf.Deg2Rad;
                     Vector2 dir = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad));
                     Handles.DrawAAPolyLine(1.5f, center + dir * innerR, center + dir * outerR);
                 }
+                DrawFullCircleBorder(center, outerR, new Color(0.24f, 0.78f, 0.94f, 0.85f), 2.5f);
 
-                // 選択スライスの強調枠は最前面に描く
+                // ホバー中スライスの外弧シアン発光ライン
+                if (hoveredSlot >= 0 && hoveredSlot < (itemCount + (hasMoreSlot ? 1 : 0)))
+                {
+                    float hStart = firstStartDeg + hoveredSlot * stepDeg;
+                    float hEnd = hStart + stepDeg;
+                    DrawSliceArcBorder(center, outerR, hStart, hEnd, new Color(0.40f, 0.92f, 1f, 0.95f), 3f);
+                }
+
+                // 選択スライスの発光オーバーレイ＆強調枠を最前面に描く
                 if (selectedSliceIndex >= 0)
                 {
                     float sStart = firstStartDeg + selectedSliceIndex * stepDeg;
                     float sEnd = sStart + stepDeg;
-                    Color selColor = new Color(0.45f, 0.85f, 1f, 1f);
+                    DrawAnnularSlice(center, innerR, outerR, sStart, sEnd, new Color(0.32f, 0.82f, 1f, 0.14f));
+                    Color selColor = new Color(0.50f, 0.95f, 1f, 1f);
                     DrawSliceArcBorder(center, outerR, sStart, sEnd, selColor, 3f);
-                    DrawSliceArcBorder(center, innerR, sStart, sEnd, selColor, 2.5f);
+                    DrawSliceArcBorder(center, innerR, sStart, sEnd, selColor, 3f);
                     float r0 = sStart * Mathf.Deg2Rad;
                     float r1 = sEnd * Mathf.Deg2Rad;
                     Handles.color = selColor;
-                    Handles.DrawAAPolyLine(2.5f, center + new Vector2(Mathf.Cos(r0), Mathf.Sin(r0)) * innerR, center + new Vector2(Mathf.Cos(r0), Mathf.Sin(r0)) * outerR);
-                    Handles.DrawAAPolyLine(2.5f, center + new Vector2(Mathf.Cos(r1), Mathf.Sin(r1)) * innerR, center + new Vector2(Mathf.Cos(r1), Mathf.Sin(r1)) * outerR);
+                    Handles.DrawAAPolyLine(3f, center + new Vector2(Mathf.Cos(r0), Mathf.Sin(r0)) * innerR, center + new Vector2(Mathf.Cos(r0), Mathf.Sin(r0)) * outerR);
+                    Handles.DrawAAPolyLine(3f, center + new Vector2(Mathf.Cos(r1), Mathf.Sin(r1)) * innerR, center + new Vector2(Mathf.Cos(r1), Mathf.Sin(r1)) * outerR);
                 }
 
                 // 中央ハブ円
                 Color hubBg = hoveredSlot == -2
-                    ? new Color(0.24f, 0.31f, 0.42f, 0.98f)
-                    : new Color(0.15f, 0.17f, 0.21f, 0.98f);
+                    ? new Color(0.13f, 0.22f, 0.32f, 0.99f)
+                    : new Color(0.07f, 0.10f, 0.15f, 0.99f);
                 Handles.color = hubBg;
                 Handles.DrawSolidDisc(center, Vector3.forward, innerR);
-                Handles.color = hoveredSlot == -2
-                    ? new Color(0.55f, 0.82f, 1f, 0.95f)
-                    : new Color(0.85f, 0.90f, 0.98f, 0.45f);
-                Handles.DrawWireDisc(center, Vector3.forward, innerR);
+                Color hubBorder = hoveredSlot == -2
+                    ? new Color(0.58f, 0.95f, 1f, 1f)
+                    : new Color(0.34f, 0.82f, 0.96f, 0.85f);
+                DrawFullCircleBorder(center, innerR, hubBorder, 2f);
             }
             finally
             {
@@ -407,69 +492,95 @@ namespace Sebanne.ExParamManager.Editor
                 Handles.color = prevHandlesColor;
             }
 
-            // 各スライスのラベル・アイコン・bit バッジ描画
+            // 各スライスのアイコン・ラベル・bit バッジ描画（隣接スライス間で重ならない弦幅・厚みに収める）
+            float ringThickness = outerR - innerR;
             float midR = Mathf.Lerp(innerR, outerR, 0.54f);
-            float labelW = Mathf.Clamp(outerR * 0.56f, 48f, 92f);
-            float iconSize = outerR < 96f ? 15f : 22f;
+            float chordW = 2f * midR * Mathf.Sin(stepDeg * 0.5f * Mathf.Deg2Rad);
+            float slotW = Mathf.Clamp(chordW - 8f, 44f, 108f);
+            float iconSize = Mathf.Clamp(ringThickness * 0.34f, 18f, 32f);
 
             for (int i = 0; i < itemCount; i++)
             {
                 ExMenuItemEntry entry = currentNode.Items[startIndex + i];
                 float centerRad = (firstStartDeg + (i + 0.5f) * stepDeg) * Mathf.Deg2Rad;
                 Vector2 slotCenter = center + new Vector2(Mathf.Cos(centerRad), Mathf.Sin(centerRad)) * midR;
-                DrawSliceContent(entry, slotCenter, labelW, iconSize, comp, paramLookup);
+                DrawSliceContent(entry, slotCenter, slotW, ringThickness, iconSize, comp, paramLookup);
             }
 
             if (hasMoreSlot)
             {
                 float centerRad = (firstStartDeg + (itemCount + 0.5f) * stepDeg) * Mathf.Deg2Rad;
                 Vector2 slotCenter = center + new Vector2(Mathf.Cos(centerRad), Mathf.Sin(centerRad)) * midR;
-                Rect moreTitleRect = new Rect(slotCenter.x - labelW * 0.5f, slotCenter.y - 16f, labelW, 18f);
-                Rect moreSubRect = new Rect(slotCenter.x - labelW * 0.5f, slotCenter.y + 2f, labelW, 14f);
+                Rect moreTitleRect = new Rect(slotCenter.x - slotW * 0.5f, slotCenter.y - 16f, slotW, 18f);
+                Rect moreSubRect = new Rect(slotCenter.x - slotW * 0.5f, slotCenter.y + 2f, slotW, 14f);
                 GUI.Label(moreTitleRect, "More →", _sliceNameStyle);
                 GUI.Label(moreSubRect, "次のページ", _sliceTypeStyle);
             }
 
-            // 中央ハブのテキスト描画
-            DrawCenterHubText(currentNode, comp, paramLookup, center, innerR, state.Path.Count > 1);
+            // 中央ハブのテキスト描画（ホバー時は該当項目のフルネーム＋種別を表示）
+            DrawCenterHubText(currentNode, comp, paramLookup, center, innerR, state.Path.Count > 1, startIndex, itemCount, hasMoreSlot, hoveredSlot);
         }
 
         private void DrawSliceContent(
             ExMenuItemEntry entry,
             Vector2 slotCenter,
-            float labelW,
+            float slotW,
+            float ringThickness,
             float iconSize,
             ExParamManagerComponent comp,
             Dictionary<string, ParameterSnapshot> paramLookup)
         {
-            float yCursor = slotCenter.y - (iconSize * 0.5f + 13f);
+            float maxBlockH = Mathf.Max(36f, ringThickness * 0.88f);
+            bool twoLineMode = ringThickness >= 64f;
+            int maxNameLines = twoLineMode ? 2 : 1;
+
+            float iconH = entry.Icon != null ? iconSize : Mathf.Clamp(ringThickness * 0.28f, 14f, 22f);
+            float bitH = 13f;
+            float gap = 1.5f;
+            float availNameH = Mathf.Max(13f, maxBlockH - iconH - bitH - gap * 2f);
+            float nameLineH = twoLineMode && availNameH >= 24f ? Mathf.Min(26f, availNameH) : 14f;
+            int effectiveMaxLines = nameLineH >= 24f ? maxNameLines : 1;
+
+            string fittedName = FitTextToWidth(_sliceNameStyle, entry.DisplayName, slotW, effectiveMaxLines);
+            if (effectiveMaxLines == 2 && !fittedName.Contains("\n"))
+            {
+                // 1行で収まった時は名前欄を詰めて全体を中央へ寄せる
+                Vector2 singleSize = _sliceNameStyle.CalcSize(new GUIContent(fittedName));
+                if (singleSize.x <= slotW - 2f)
+                {
+                    nameLineH = 15f;
+                }
+            }
+
+            float totalH = iconH + gap + nameLineH + gap + bitH;
+            float yCursor = slotCenter.y - totalH * 0.5f;
+
             if (entry.Icon != null)
             {
                 Rect iconRect = new Rect(slotCenter.x - iconSize * 0.5f, yCursor, iconSize, iconSize);
                 GUI.DrawTexture(iconRect, entry.Icon, ScaleMode.ScaleToFit);
-                yCursor += iconSize + 1f;
             }
             else
             {
-                string typeTag = GetShortTypeTag(entry);
-                Rect typeRect = new Rect(slotCenter.x - labelW * 0.5f, yCursor + 2f, labelW, 14f);
-                GUI.Label(typeRect, typeTag, _sliceTypeStyle);
-                yCursor += 15f;
+                string glyph = GetFallbackIconGlyph(entry);
+                Rect glyphRect = new Rect(slotCenter.x - slotW * 0.5f, yCursor, slotW, iconH);
+                GUI.Label(glyphRect, glyph, _sliceFallbackIconStyle);
             }
+            yCursor += iconH + gap;
 
-            string shortName = Truncate(entry.DisplayName, labelW < 64f ? 7 : 11);
-            Rect nameRect = new Rect(slotCenter.x - labelW * 0.5f, yCursor, labelW, 16f);
-            GUI.Label(nameRect, shortName, _sliceNameStyle);
+            Rect nameRect = new Rect(slotCenter.x - slotW * 0.5f, yCursor, slotW, nameLineH);
+            GUI.Label(nameRect, fittedName, _sliceNameStyle);
 
             if (IsHiddenOnBuild(entry, comp, paramLookup))
             {
-                float strikeW = Mathf.Min(labelW - 8f, Mathf.Max(18f, shortName.Length * 7f));
-                EditorGUI.DrawRect(new Rect(slotCenter.x - strikeW * 0.5f, yCursor + 8f, strikeW, 1.5f), new Color(1f, 0.72f, 0.72f, 0.9f));
+                float measuredW = _sliceNameStyle.CalcSize(new GUIContent(fittedName.Replace("\n", " "))).x;
+                float strikeW = Mathf.Min(slotW - 6f, Mathf.Max(16f, measuredW));
+                EditorGUI.DrawRect(new Rect(slotCenter.x - strikeW * 0.5f, yCursor + nameLineH * 0.5f, strikeW, 1.5f), new Color(1f, 0.72f, 0.72f, 0.9f));
             }
-            yCursor += 15f;
+            yCursor += nameLineH + gap;
 
             string bitLabel = BuildItemBitText(entry, comp, paramLookup, out bool hasReduction);
-            Rect bitRect = new Rect(slotCenter.x - labelW * 0.5f, yCursor, labelW, 14f);
+            Rect bitRect = new Rect(slotCenter.x - slotW * 0.5f, yCursor, slotW, bitH);
             GUI.Label(bitRect, bitLabel, hasReduction ? _sliceBitSavedStyle : _sliceBitStyle);
         }
 
@@ -479,18 +590,44 @@ namespace Sebanne.ExParamManager.Editor
             Dictionary<string, ParameterSnapshot> paramLookup,
             Vector2 center,
             float innerR,
-            bool isSubMenu)
+            bool isSubMenu,
+            int startIndex,
+            int itemCount,
+            bool hasMoreSlot,
+            int hoveredSlot)
         {
-            float boxW = innerR * 1.7f;
+            float boxW = innerR * 1.56f;
+
+            if (hoveredSlot >= 0 && hoveredSlot < itemCount)
+            {
+                ExMenuItemEntry hoveredEntry = currentNode.Items[startIndex + hoveredSlot];
+                string kindJa = GetShortTypeTag(hoveredEntry);
+                string bitSummary = BuildItemBitText(hoveredEntry, comp, paramLookup, out _);
+                string fullName = string.IsNullOrEmpty(hoveredEntry.DisplayName) ? "(無題)" : hoveredEntry.DisplayName;
+                float nameBoxH = Mathf.Clamp(innerR * 0.92f, 26f, 44f);
+                Rect nameRect = new Rect(center.x - boxW * 0.5f, center.y - nameBoxH * 0.5f - 6f, boxW, nameBoxH);
+                Rect subRect = new Rect(center.x - boxW * 0.5f, nameRect.yMax + 1f, boxW, 15f);
+                GUI.Label(nameRect, fullName, _hubHoverNameStyle);
+                GUI.Label(subRect, $"{kindJa} · {bitSummary}", _hubHoverSubStyle);
+                return;
+            }
+
+            if (hasMoreSlot && hoveredSlot == itemCount)
+            {
+                GUI.Label(new Rect(center.x - boxW * 0.5f, center.y - 16f, boxW, 18f), "More →", _hubHoverNameStyle);
+                GUI.Label(new Rect(center.x - boxW * 0.5f, center.y + 2f, boxW, 16f), "次のページへ", _hubHoverSubStyle);
+                return;
+            }
+
             int afterBits = ComputeNodeAfterBits(currentNode, comp, paramLookup);
             string bitText = currentNode.TotalBeforeBits != afterBits
                 ? $"{currentNode.TotalBeforeBits}b → {afterBits}b"
                 : $"配下 {currentNode.TotalBeforeBits}b";
 
-            string hubTitle = Truncate(currentNode.Title, innerR < 42f ? 7 : 10);
+            string hubTitle = FitTextToWidth(_hubTitleStyle, currentNode.Title, boxW, 1);
             if (isSubMenu)
             {
-                GUI.Label(new Rect(center.x - boxW * 0.5f, center.y - 21f, boxW, 14f), "▲ 戻る", _sliceTypeStyle);
+                GUI.Label(new Rect(center.x - boxW * 0.5f, center.y - 21f, boxW, 14f), "◀ 戻る", _sliceTypeStyle);
                 GUI.Label(new Rect(center.x - boxW * 0.5f, center.y - 8f, boxW, 16f), hubTitle, _hubTitleStyle);
                 GUI.Label(new Rect(center.x - boxW * 0.5f, center.y + 8f, boxW, 14f), bitText, _hubSubStyle);
             }
@@ -498,6 +635,75 @@ namespace Sebanne.ExParamManager.Editor
             {
                 GUI.Label(new Rect(center.x - boxW * 0.5f, center.y - 16f, boxW, 18f), hubTitle, _hubTitleStyle);
                 GUI.Label(new Rect(center.x - boxW * 0.5f, center.y + 2f, boxW, 16f), bitText, _hubSubStyle);
+            }
+        }
+
+        private void DrawFocusStatusStrip(
+            ExMenuNode currentNode,
+            ExParamManagerComponent comp,
+            ExMenuWheelState state,
+            Dictionary<string, ParameterSnapshot> paramLookup,
+            int startIndex,
+            int itemCount,
+            bool hasMoreSlot)
+        {
+            string leftText;
+            string rightText;
+            string tooltip;
+            bool isFocused = false;
+
+            int hovered = state.HoveredSlotIndex;
+            if (hovered >= 0 && hovered < itemCount)
+            {
+                ExMenuItemEntry entry = currentNode.Items[startIndex + hovered];
+                string kindJa = GetShortTypeTag(entry);
+                string bitText = BuildItemBitText(entry, comp, paramLookup, out _);
+                leftText = $"カーソル中: {entry.DisplayName}";
+                rightText = $"{kindJa} / {bitText}";
+                tooltip = $"{entry.DisplayName}（{kindJa} / {bitText}）";
+                isFocused = true;
+            }
+            else if (hasMoreSlot && hovered == itemCount)
+            {
+                leftText = "カーソル中: More →（次のページ）";
+                rightText = "ページ送り";
+                tooltip = "クリックで次のページへ進みます";
+                isFocused = true;
+            }
+            else
+            {
+                ExMenuItemEntry selected = FindSelectedItemInNode(currentNode, state.SelectedItemId);
+                if (selected != null)
+                {
+                    string kindJa = GetShortTypeTag(selected);
+                    string bitText = BuildItemBitText(selected, comp, paramLookup, out _);
+                    leftText = $"選択中: {selected.DisplayName}";
+                    rightText = $"{kindJa} / {bitText}";
+                    tooltip = $"{selected.DisplayName}（{kindJa} / {bitText}）";
+                    isFocused = true;
+                }
+                else
+                {
+                    string pathText = BuildBreadcrumbPathText(state.Path);
+                    leftText = $"階層: {pathText}";
+                    rightText = "左クリックで詳細 / 右クリックで即操作";
+                    tooltip = pathText;
+                }
+            }
+
+            using (new EditorGUILayout.HorizontalScope(EditorStyles.helpBox, GUILayout.Height(24f)))
+            {
+                Rect accentRect = GUILayoutUtility.GetRect(4f, 16f, GUILayout.Width(4f), GUILayout.Height(16f));
+                Color accentColor = isFocused
+                    ? new Color(0.28f, 0.84f, 0.98f, 1f)
+                    : new Color(0.45f, 0.52f, 0.62f, 0.55f);
+                if (Event.current.type == EventType.Repaint)
+                {
+                    EditorGUI.DrawRect(accentRect, accentColor);
+                }
+
+                GUILayout.Label(new GUIContent(leftText, tooltip), _focusTitleStyle, GUILayout.ExpandWidth(true), GUILayout.Height(18f));
+                GUILayout.Label(new GUIContent(rightText, tooltip), _focusSubStyle, GUILayout.ExpandWidth(false), GUILayout.Height(18f));
             }
         }
 
@@ -759,6 +965,19 @@ namespace Sebanne.ExParamManager.Editor
             Handles.DrawAAPolyLine(width, pts);
         }
 
+        private static void DrawFullCircleBorder(Vector2 center, float radius, Color color, float width)
+        {
+            Handles.color = color;
+            var pts = new Vector3[FullCircleSegments + 1];
+            float step = 360f / FullCircleSegments;
+            for (int i = 0; i <= FullCircleSegments; i++)
+            {
+                float rad = (i * step) * Mathf.Deg2Rad;
+                pts[i] = center + new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)) * radius;
+            }
+            Handles.DrawAAPolyLine(width, pts);
+        }
+
         private static Color ResolveSliceColor(
             ExMenuItemEntry entry,
             bool isMoreSlot,
@@ -774,17 +993,17 @@ namespace Sebanne.ExParamManager.Editor
 
             if (isMoreSlot)
             {
-                c = new Color(0.18f, 0.30f, 0.35f, 0.94f);
+                c = new Color(0.12f, 0.24f, 0.30f, 0.96f);
             }
             else if (entry == null)
             {
-                c = new Color(0.14f, 0.15f, 0.18f, 0.55f);
+                c = new Color(0.08f, 0.10f, 0.13f, 0.42f);
             }
             else if (entry.IsSubMenu)
             {
                 c = HasAnyActiveChangeInSubmenu(entry.SubMenuNode, comp, paramLookup)
-                    ? new Color(0.20f, 0.32f, 0.44f, 0.96f)
-                    : new Color(0.18f, 0.24f, 0.32f, 0.94f);
+                    ? new Color(0.14f, 0.27f, 0.38f, 0.98f)
+                    : new Color(0.11f, 0.20f, 0.28f, 0.96f);
                 isHiddenOnBuild = IsHiddenOnBuild(entry, comp, paramLookup);
             }
             else
@@ -795,9 +1014,9 @@ namespace Sebanne.ExParamManager.Editor
             if (isHovered && (entry != null || isMoreSlot))
             {
                 c = new Color(
-                    Mathf.Clamp01(c.r + 0.09f),
-                    Mathf.Clamp01(c.g + 0.09f),
-                    Mathf.Clamp01(c.b + 0.09f),
+                    Mathf.Clamp01(c.r + 0.10f),
+                    Mathf.Clamp01(c.g + 0.10f),
+                    Mathf.Clamp01(c.b + 0.10f),
                     c.a);
             }
 
@@ -816,7 +1035,7 @@ namespace Sebanne.ExParamManager.Editor
 
             if (comp == null || entry.ParameterNames.Count == 0)
             {
-                return new Color(0.20f, 0.22f, 0.26f, 0.94f);
+                return new Color(0.11f, 0.15f, 0.21f, 0.96f);
             }
 
             bool anyRemove = false;
@@ -861,10 +1080,10 @@ namespace Sebanne.ExParamManager.Editor
             }
 
             isPaused = anyPaused;
-            if (anyRemove) return new Color(0.50f, 0.19f, 0.21f, isPaused ? 0.72f : 0.94f);
-            if (anyLocal) return new Color(0.18f, 0.36f, 0.56f, isPaused ? 0.72f : 0.94f);
-            if (anyResize) return new Color(0.40f, 0.24f, 0.54f, isPaused ? 0.72f : 0.94f);
-            return new Color(0.20f, 0.22f, 0.26f, 0.94f);
+            if (anyRemove) return new Color(0.42f, 0.14f, 0.17f, isPaused ? 0.72f : 0.96f);
+            if (anyLocal) return new Color(0.14f, 0.30f, 0.50f, isPaused ? 0.72f : 0.96f);
+            if (anyResize) return new Color(0.34f, 0.19f, 0.46f, isPaused ? 0.72f : 0.96f);
+            return new Color(0.11f, 0.15f, 0.21f, 0.96f);
         }
 
         private static bool HasAnyActiveChangeInSubmenu(
@@ -1045,6 +1264,134 @@ namespace Sebanne.ExParamManager.Editor
                 case VRCExpressionsMenu.Control.ControlType.RadialPuppet: return "スライダー";
                 default: return "項目";
             }
+        }
+
+        private static string GetFallbackIconGlyph(ExMenuItemEntry entry)
+        {
+            switch ((VRCExpressionsMenu.Control.ControlType)entry.ControlType)
+            {
+                case VRCExpressionsMenu.Control.ControlType.SubMenu: return "📁";
+                case VRCExpressionsMenu.Control.ControlType.Toggle: return "◉";
+                case VRCExpressionsMenu.Control.ControlType.Button: return "●";
+                case VRCExpressionsMenu.Control.ControlType.RadialPuppet: return "◎";
+                case VRCExpressionsMenu.Control.ControlType.TwoAxisPuppet:
+                case VRCExpressionsMenu.Control.ControlType.FourAxisPuppet: return "✛";
+                default: return "◆";
+            }
+        }
+
+        private static ExMenuItemEntry FindSelectedItemInNode(ExMenuNode node, string selectedItemId)
+        {
+            if (node == null || string.IsNullOrEmpty(selectedItemId))
+            {
+                return null;
+            }
+
+            for (int i = 0; i < node.Items.Count; i++)
+            {
+                if (string.Equals(node.Items[i].ItemId, selectedItemId, StringComparison.Ordinal))
+                {
+                    return node.Items[i];
+                }
+            }
+
+            return null;
+        }
+
+        private static string BuildBreadcrumbPathText(List<ExMenuNode> path)
+        {
+            if (path == null || path.Count == 0)
+            {
+                return string.Empty;
+            }
+
+            var parts = new string[path.Count];
+            for (int i = 0; i < path.Count; i++)
+            {
+                parts[i] = path[i].Title;
+            }
+            return string.Join(" > ", parts);
+        }
+
+        private static string FitTextToWidth(GUIStyle style, string text, float maxWidth, int maxLines)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                return string.Empty;
+            }
+
+            if (style == null || maxWidth <= 8f)
+            {
+                return Truncate(text, 8);
+            }
+
+            if (style.CalcSize(new GUIContent(text)).x <= maxWidth)
+            {
+                return text;
+            }
+
+            if (maxLines <= 1)
+            {
+                return TruncateToWidth(style, text, maxWidth);
+            }
+
+            int splitLen = TakePrefixLengthFittingWidth(style, text, maxWidth);
+            if (splitLen >= text.Length)
+            {
+                return text;
+            }
+
+            string line1 = text.Substring(0, splitLen);
+            string rest = text.Substring(splitLen).TrimStart();
+            if (string.IsNullOrEmpty(rest))
+            {
+                return line1;
+            }
+
+            string line2 = TruncateToWidth(style, rest, maxWidth);
+            return line1 + "\n" + line2;
+        }
+
+        private static string TruncateToWidth(GUIStyle style, string text, float maxWidth)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                return string.Empty;
+            }
+
+            if (style.CalcSize(new GUIContent(text)).x <= maxWidth)
+            {
+                return text;
+            }
+
+            const string ellipsis = "…";
+            int len = TakePrefixLengthFittingWidth(style, text, Mathf.Max(4f, maxWidth - style.CalcSize(new GUIContent(ellipsis)).x));
+            if (len <= 0)
+            {
+                return ellipsis;
+            }
+
+            return text.Substring(0, len) + ellipsis;
+        }
+
+        private static int TakePrefixLengthFittingWidth(GUIStyle style, string text, float maxWidth)
+        {
+            int low = 0;
+            int high = text.Length;
+            while (low < high)
+            {
+                int mid = (low + high + 1) / 2;
+                float w = style.CalcSize(new GUIContent(text.Substring(0, mid))).x;
+                if (w <= maxWidth)
+                {
+                    low = mid;
+                }
+                else
+                {
+                    high = mid - 1;
+                }
+            }
+            return Mathf.Max(1, low);
         }
 
         private static string Truncate(string text, int maxLen)

@@ -168,5 +168,65 @@ namespace Sebanne.ExParamManager.Editor.Tests
             Assert.IsFalse(ExMenuTreeBuilder.IsVrcFuryTypeName("nadena.dev.modular_avatar.core.ModularAvatarMenuItem"));
             Assert.IsFalse(ExMenuTreeBuilder.IsVrcFuryTypeName(string.Empty));
         }
+
+        [Test]
+        public void WheelSelectionValidation_RejectsForeignParamFromListTab_AndAcceptsNodeParam()
+        {
+            var node = new ExMenuNode { NodeId = "node_kemono", Title = "Kemono" };
+            node.UniqueParameterNames.Add("Kemono_ear");
+            node.UniqueParameterNames.Add("Kemono_tail");
+
+            var earEntry = new ExMenuItemEntry
+            {
+                ItemId = "item_ear",
+                DisplayName = "耳",
+            };
+            earEntry.ParameterNames.Add("Kemono_ear");
+            node.Items.Add(earEntry);
+
+            Assert.IsFalse(ExParamManagerWindow.IsWheelParamValidForNode(node, null, "ClawdOutfit"));
+            Assert.IsFalse(ExParamManagerWindow.IsWheelParamValidForNode(node, earEntry, "ClawdOutfit"));
+            Assert.IsFalse(ExParamManagerWindow.IsWheelParamValidForNode(node, earEntry, "Kemono_tail"));
+            Assert.IsTrue(ExParamManagerWindow.IsWheelParamValidForNode(node, earEntry, "Kemono_ear"));
+            Assert.IsTrue(ExParamManagerWindow.IsWheelParamValidForNode(node, null, "Kemono_tail"));
+        }
+
+        [Test]
+        public void BatchActionSavings_CalculatesRemainingReduction_AndFormatsClearLabels()
+        {
+            var go = Track(new GameObject("BatchTarget"));
+            var comp = go.AddComponent<ExParamManagerComponent>();
+            var targets = new List<ParameterSnapshot>
+            {
+                new ParameterSnapshot { EffectiveName = "P1", ValueKind = ParameterValueKind.Int, CurrentBitWidth = 8, IsSynced = true },
+                new ParameterSnapshot { EffectiveName = "P2", ValueKind = ParameterValueKind.Bool, CurrentBitWidth = 1, IsSynced = true },
+            };
+
+            ExParamManagerWindow.CalculateBatchActionSavings(comp, targets, ParameterAction.Remove, out int savAll, out int origAll);
+            Assert.AreEqual(9, origAll);
+            Assert.AreEqual(9, savAll);
+            Assert.AreEqual("まとめて削除（2件 / -9b）", ExParamManagerWindow.BuildSubmenuBatchButtonLabel(ParameterAction.Remove, targets.Count, savAll));
+
+            var r1 = comp.GetOrCreateRule("P1", null, string.Empty, false, string.Empty);
+            r1.action = ParameterAction.Remove;
+            ExParamManagerWindow.CalculateBatchActionSavings(comp, targets, ParameterAction.MakeLocal, out int savPartial, out _);
+            Assert.AreEqual(1, savPartial);
+            Assert.AreEqual("まとめて自分だけ（2件 / -1b）", ExParamManagerWindow.BuildSubmenuBatchButtonLabel(ParameterAction.MakeLocal, targets.Count, savPartial));
+
+            var r2 = comp.GetOrCreateRule("P2", null, string.Empty, false, string.Empty);
+            r2.action = ParameterAction.MakeLocal;
+            ExParamManagerWindow.CalculateBatchActionSavings(comp, targets, ParameterAction.Remove, out int savZero, out _);
+            Assert.AreEqual(0, savZero);
+            Assert.AreEqual("まとめて削除（2件・適用後 0b）", ExParamManagerWindow.BuildSubmenuBatchButtonLabel(ParameterAction.Remove, targets.Count, savZero));
+        }
+
+        [Test]
+        public void ReducibleTabLabel_ReflectsSdk3106Capability()
+        {
+            Assert.AreEqual("減らせそう (3)", ExParamManagerWindow.BuildReducibleTabLabel(3, hasSdk3106: true, compact: false));
+            Assert.AreEqual("縮小候補 (3・SDK 3.10.6+)", ExParamManagerWindow.BuildReducibleTabLabel(3, hasSdk3106: false, compact: false));
+            Assert.AreEqual("縮小候補 (3・3.10.6+)", ExParamManagerWindow.BuildReducibleTabLabel(3, hasSdk3106: false, compact: true));
+            Assert.AreEqual("縮小候補 (0・SDK 3.10.6+)", ExParamManagerWindow.BuildReducibleTabLabel(0, hasSdk3106: false, compact: false));
+        }
     }
 }
