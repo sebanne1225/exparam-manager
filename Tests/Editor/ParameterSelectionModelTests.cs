@@ -286,6 +286,140 @@ namespace Sebanne.ExParamManager.Editor.Tests
             Assert.IsFalse(SelectionBatchRules.IsWheelBatchSafe(new ParameterSnapshot { EffectiveName = "NotInMenu" }, rootItems, labels));
         }
 
+        private static List<ParameterSnapshot> BuildFilterSampleParams()
+        {
+            var earL = new ParameterSnapshot { EffectiveName = "EarL", ValueKind = ParameterValueKind.Bool, PrefabGroupKey = "g1", PrimaryMenuLabel = "Ears" };
+            var hat = new ParameterSnapshot { EffectiveName = "Hat", ValueKind = ParameterValueKind.Int, CurrentBitWidth = 8, PrefabGroupKey = "g2", PrimaryMenuLabel = "Hat" };
+            hat.Suggestion.HasStrictIntRecommendation = true;
+            var mimi = new ParameterSnapshot { EffectiveName = "Mimi", ValueKind = ParameterValueKind.Float, PrefabGroupKey = "g1", PrimaryMenuLabel = "Ear Size", ProtectionFlags = ProtectionFlags.HasPhysBoneOrContact };
+            mimi.Suggestion.IsRadialFloatReferenceCandidate = true;
+            var unused = new ParameterSnapshot { EffectiveName = "Unused", ValueKind = ParameterValueKind.Bool, PrefabGroupKey = "g2" };
+            unused.Suggestion.IsUnusedCandidate = true;
+            var changed = new ParameterSnapshot { EffectiveName = "Changed", ValueKind = ParameterValueKind.Bool, PrefabGroupKey = "g1", PrimaryMenuLabel = "Glasses" };
+            return new List<ParameterSnapshot> { earL, hat, mimi, unused, changed };
+        }
+
+        private static readonly System.Func<ParameterSnapshot, bool> HasChangeOnlyChanged = p => p.EffectiveName == "Changed";
+
+        private static List<string> MatchNames(List<ParameterSnapshot> ps, ParameterFilter f)
+        {
+            var result = new List<string>();
+            foreach (ParameterSnapshot p in ps)
+            {
+                if (f.Matches(p, HasChangeOnlyChanged))
+                {
+                    result.Add(p.EffectiveName);
+                }
+            }
+            return result;
+        }
+
+        [Test]
+        public void ParameterFilter_EachFilterAndCombinations_MatchLikeTheList()
+        {
+            List<ParameterSnapshot> ps = BuildFilterSampleParams();
+
+            // 絞り込みなし: 全部合う・「合うパラメータ」は null（ホイールは暗くしない）
+            var none = new ParameterFilter(QuickFilterTab.All, string.Empty, 0, string.Empty);
+            Assert.IsFalse(none.IsActive);
+            CollectionAssert.AreEqual(new[] { "EarL", "Hat", "Mimi", "Unused", "Changed" }, MatchNames(ps, none));
+            Assert.IsNull(none.BuildMatchingNames(ps, HasChangeOnlyChanged));
+            Assert.IsFalse(new ParameterFilter(QuickFilterTab.All, "   ", 0, null).IsActive, "空白だけの検索は絞り込みに数えない");
+
+            // 検索: パラメータ名かメニューの名前（最初の物）に、大文字小文字を区別せず当てる
+            CollectionAssert.AreEqual(new[] { "EarL", "Mimi" }, MatchNames(ps, new ParameterFilter(QuickFilterTab.All, "ear", 0, string.Empty)));
+            CollectionAssert.AreEqual(new[] { "EarL", "Mimi" }, MatchNames(ps, new ParameterFilter(QuickFilterTab.All, "EAR", 0, string.Empty)));
+            CollectionAssert.AreEqual(new[] { "Changed" }, MatchNames(ps, new ParameterFilter(QuickFilterTab.All, "glass", 0, string.Empty)));
+
+            // 型
+            CollectionAssert.AreEqual(new[] { "Mimi" }, MatchNames(ps, new ParameterFilter(QuickFilterTab.All, string.Empty, 1, string.Empty)));
+            CollectionAssert.AreEqual(new[] { "Hat" }, MatchNames(ps, new ParameterFilter(QuickFilterTab.All, string.Empty, 2, string.Empty)));
+            CollectionAssert.AreEqual(new[] { "EarL", "Unused", "Changed" }, MatchNames(ps, new ParameterFilter(QuickFilterTab.All, string.Empty, 3, string.Empty)));
+
+            // クイックタブ
+            CollectionAssert.AreEqual(new[] { "Hat", "Mimi" }, MatchNames(ps, new ParameterFilter(QuickFilterTab.Reducible, string.Empty, 0, string.Empty)));
+            CollectionAssert.AreEqual(new[] { "Unused" }, MatchNames(ps, new ParameterFilter(QuickFilterTab.UnusedCandidate, string.Empty, 0, string.Empty)));
+            CollectionAssert.AreEqual(new[] { "Changed" }, MatchNames(ps, new ParameterFilter(QuickFilterTab.ChangedOnly, string.Empty, 0, string.Empty)));
+            CollectionAssert.AreEqual(new[] { "Mimi" }, MatchNames(ps, new ParameterFilter(QuickFilterTab.Protected, string.Empty, 0, string.Empty)));
+            Assert.IsFalse(new ParameterFilter(QuickFilterTab.ChangedOnly, string.Empty, 0, string.Empty).Matches(ps[4], null), "変更の判定が無ければ「変更あり」には合わない");
+
+            // 衣装
+            CollectionAssert.AreEqual(new[] { "EarL", "Mimi", "Changed" }, MatchNames(ps, new ParameterFilter(QuickFilterTab.All, string.Empty, 0, "g1")));
+
+            // 組み合わせ（全部かけた積）
+            CollectionAssert.AreEqual(new[] { "EarL" }, MatchNames(ps, new ParameterFilter(QuickFilterTab.All, "ear", 3, "g1")));
+            CollectionAssert.AreEqual(new[] { "Mimi" }, MatchNames(ps, new ParameterFilter(QuickFilterTab.Protected, "ear", 0, string.Empty)));
+            CollectionAssert.AreEqual(new[] { "Changed" }, MatchNames(ps, new ParameterFilter(QuickFilterTab.ChangedOnly, string.Empty, 3, "g1")));
+            CollectionAssert.AreEqual(new[] { "Mimi" }, MatchNames(ps, new ParameterFilter(QuickFilterTab.Reducible, string.Empty, 0, "g1")));
+            CollectionAssert.IsEmpty(MatchNames(ps, new ParameterFilter(QuickFilterTab.UnusedCandidate, "ear", 0, string.Empty)));
+
+            // 「合うパラメータ」の集合: 絞り込みがあれば集合（1 つも合わなければ空・null ではない）
+            HashSet<string> reducibleEar = new ParameterFilter(QuickFilterTab.Reducible, "ear", 0, string.Empty).BuildMatchingNames(ps, HasChangeOnlyChanged);
+            CollectionAssert.AreEquivalent(new[] { "Mimi" }, reducibleEar);
+            HashSet<string> nothing = new ParameterFilter(QuickFilterTab.UnusedCandidate, "ear", 0, string.Empty).BuildMatchingNames(ps, HasChangeOnlyChanged);
+            Assert.IsNotNull(nothing);
+            Assert.AreEqual(0, nothing.Count);
+        }
+
+        [Test]
+        public void WheelSliceDim_UsesMatchingSet_AndSearchHitsSliceNamesIncludingSubmenuChildren()
+        {
+            var accNode = new ExMenuNode { NodeId = "root/1", Title = "Accessories" };
+            var earrings = new ExMenuItemEntry { ItemId = "root/1#0", DisplayName = "Earrings" };
+            earrings.ParameterNames.Add("Earring");
+            var necklace = new ExMenuItemEntry { ItemId = "root/1#1", DisplayName = "Necklace" };
+            accNode.Items.Add(earrings);
+            accNode.Items.Add(necklace);
+            accNode.UniqueParameterNames.Add("Earring");
+
+            var hat = new ExMenuItemEntry { ItemId = "root#0", DisplayName = "Hat" };
+            hat.ParameterNames.Add("Hat");
+            var accessories = new ExMenuItemEntry { ItemId = "root#1", DisplayName = "Accessories", IsSubMenu = true, SubMenuNode = accNode };
+            var earReset = new ExMenuItemEntry { ItemId = "root#2", DisplayName = "Ear Reset" }; // パラメータ無しのボタン
+
+            // 絞り込みなし（null）なら、検索の文字があっても暗くしない
+            Assert.IsFalse(SelectionBatchRules.IsWheelSliceDimmed(hat, null, "zzz"));
+            Assert.IsFalse(SelectionBatchRules.IsWheelSliceDimmed(earReset, null, string.Empty));
+
+            // 合うパラメータが配下に無いスライスは暗い（サブメニューは配下まで見る）
+            var onlyHat = new HashSet<string> { "Hat" };
+            Assert.IsFalse(SelectionBatchRules.IsWheelSliceDimmed(hat, onlyHat, string.Empty));
+            Assert.IsTrue(SelectionBatchRules.IsWheelSliceDimmed(accessories, onlyHat, string.Empty));
+            Assert.IsTrue(SelectionBatchRules.IsWheelSliceDimmed(earReset, onlyHat, string.Empty));
+            Assert.IsFalse(SelectionBatchRules.IsWheelSliceDimmed(accessories, new HashSet<string> { "Earring" }, string.Empty));
+
+            // 検索がスライスの名前に当たれば、パラメータが合わなくても明るい（大文字小文字を区別しない）
+            var noParamHit = new HashSet<string>();
+            Assert.IsFalse(SelectionBatchRules.IsWheelSliceDimmed(earReset, noParamHit, "ear"), "名前に当たったパラメータ無しの項目");
+            Assert.IsFalse(SelectionBatchRules.IsWheelSliceDimmed(accessories, noParamHit, "EAR"), "配下の項目名に当たったサブメニュー");
+            Assert.IsTrue(SelectionBatchRules.IsWheelSliceDimmed(hat, noParamHit, "ear"));
+            Assert.IsFalse(SelectionBatchRules.IsWheelSliceDimmed(accessories, noParamHit, "neck"));
+            Assert.IsTrue(SelectionBatchRules.IsWheelSliceDimmed(earReset, noParamHit, "   "), "空白だけの検索は名前に当てない");
+
+            Assert.IsTrue(SelectionBatchRules.ItemNameHitsSearch(accessories, "ring"));
+            Assert.IsFalse(SelectionBatchRules.ItemNameHitsSearch(hat, string.Empty));
+            Assert.IsFalse(SelectionBatchRules.ItemNameHitsSearch(null, "ear"));
+            Assert.IsFalse(SelectionBatchRules.IsWheelSliceDimmed(null, onlyHat, string.Empty), "戻る・More 枠（項目なし）は暗くしない");
+        }
+
+        [Test]
+        public void WheelRangeNarrowed_CountsQuickTabSearchAndType_EvenAtRoot()
+        {
+            Assert.IsFalse(SelectionBatchRules.IsWheelRangeNarrowed(1, string.Empty, quickTabIsAll: true, searchText: string.Empty, typeFilterIndex: 0));
+            Assert.IsTrue(SelectionBatchRules.IsWheelRangeNarrowed(1, string.Empty, quickTabIsAll: false, searchText: string.Empty, typeFilterIndex: 0));
+            Assert.IsTrue(SelectionBatchRules.IsWheelRangeNarrowed(1, string.Empty, quickTabIsAll: true, searchText: "ear", typeFilterIndex: 0));
+            Assert.IsFalse(SelectionBatchRules.IsWheelRangeNarrowed(1, string.Empty, quickTabIsAll: true, searchText: "   ", typeFilterIndex: 0));
+            Assert.IsTrue(SelectionBatchRules.IsWheelRangeNarrowed(1, string.Empty, quickTabIsAll: true, searchText: null, typeFilterIndex: 2));
+            Assert.IsTrue(SelectionBatchRules.IsWheelRangeNarrowed(1, "group", quickTabIsAll: true, searchText: null, typeFilterIndex: 0));
+            Assert.IsTrue(SelectionBatchRules.IsWheelRangeNarrowed(2, string.Empty, quickTabIsAll: true, searchText: null, typeFilterIndex: 0));
+
+            // ルートでも検索で絞っていれば、全部が対象のまとめて削除・自分だけが出る
+            bool rootSearch = SelectionBatchRules.IsWheelRangeNarrowed(1, string.Empty, true, "ear", 0);
+            Assert.IsTrue(SelectionBatchRules.AllowDestructiveBatch(ParameterSelectionMode.All, rootSearch));
+            bool rootPlain = SelectionBatchRules.IsWheelRangeNarrowed(1, string.Empty, true, string.Empty, 0);
+            Assert.IsFalse(SelectionBatchRules.AllowDestructiveBatch(ParameterSelectionMode.All, rootPlain));
+        }
+
         [Test]
         public void BatchKeep_CountsRuleHolders_ReturnsBits_RemovesRules_AndUndoesInOneStep()
         {

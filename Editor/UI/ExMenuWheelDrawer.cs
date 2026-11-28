@@ -16,8 +16,14 @@ namespace Sebanne.ExParamManager.Editor
         /// <summary>ホイールの複数選択（キー = メニュー項目 ID）。Multi の時だけ選んだスライスを光らせる。</summary>
         public readonly ParameterSelectionModel Selection = new ParameterSelectionModel();
 
-        /// <summary>衣装・ギミックで絞り込み中のパラメータ名（null = 絞り込みなし）。重ならないスライスは暗くする。</summary>
+        /// <summary>
+        /// 検索・クイックタブ・型・衣装の絞り込みに合うパラメータ名（null = 絞り込みなし）。
+        /// 配下に 1 つも重ならないスライスは暗くする（検索がスライスの名前に当たった物は除く）。
+        /// </summary>
         public HashSet<string> FilterParamNames;
+
+        /// <summary>今の検索の文字（スライスの名前に当たった物は暗くしない）。</summary>
+        public string SearchText = string.Empty;
     }
 
     public sealed class ExMenuWheelCallbacks
@@ -49,13 +55,13 @@ namespace Sebanne.ExParamManager.Editor
         private const int MaxFitTextCacheEntries = 512;
         private const float DimmedContentAlpha = 0.32f;
 
-        /// <summary>衣装・ギミックで絞り込み中に、そのパラメータと 1 つも重ならないスライスか（戻る・More 枠は暗くしない）。</summary>
+        /// <summary>
+        /// 絞り込み中に、配下に合うパラメータが 1 つも無く、検索がスライスの名前にも当たらないスライスか（戻る・More 枠は暗くしない）。
+        /// </summary>
         private static bool IsSliceDimmed(ExMenuItemEntry entry, ExMenuWheelState state)
         {
-            return entry != null
-                && state != null
-                && state.FilterParamNames != null
-                && !SelectionBatchRules.ItemTouchesAny(entry, state.FilterParamNames);
+            return state != null
+                && SelectionBatchRules.IsWheelSliceDimmed(entry, state.FilterParamNames, state.SearchText);
         }
 
         private static Color DimSliceColor(Color c)

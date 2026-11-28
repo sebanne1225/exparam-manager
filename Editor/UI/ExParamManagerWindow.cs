@@ -12,15 +12,6 @@ namespace Sebanne.ExParamManager.Editor
 {
     public sealed class ExParamManagerWindow : EditorWindow
     {
-        private enum QuickFilterTab
-        {
-            All = 0,
-            Reducible = 1,
-            UnusedCandidate = 2,
-            ChangedOnly = 3,
-            Protected = 4,
-        }
-
         private enum ViewMode
         {
             ExMenuWheel = 0,
@@ -80,9 +71,6 @@ namespace Sebanne.ExParamManager.Editor
         // パラメーター一覧の選択（全部が対象 / 複数選択 / 1 つ）。キー = パラメータ名。先頭の自動選択はせず「全部が対象」から始める
         private ParameterSelectionModel _listSelection = new ParameterSelectionModel();
         private string _wheelSelectedParamKey = string.Empty;
-        [NonSerialized] private string _filterSetGroupKey;
-        [NonSerialized] private AvatarScanResult _filterSetScan;
-        [NonSerialized] private HashSet<string> _filterSetCache;
         private Vector2 _leftScroll;
         private Vector2 _rightScroll;
         private readonly Dictionary<string, bool> _animatorGroupFoldouts = new Dictionary<string, bool>(StringComparer.Ordinal);
@@ -434,35 +422,25 @@ namespace Sebanne.ExParamManager.Editor
             _wheelSelectedParamKey = string.Empty;
         }
 
-        /// <summary>衣装・ギミックで絞り込み中のパラメータ名の集合（絞り込みなしなら null）。</summary>
-        private HashSet<string> GetPrefabGroupFilterParamNames()
+        /// <summary>絞り込みを変えた直後（どちらのタブで変えても）: 両タブの選択を「全部が対象」へ戻す。</summary>
+        private void ResetSelectionsForFilterChange()
         {
-            if (_scanResult == null || string.IsNullOrEmpty(_selectedPrefabGroupKey))
+            ResetListSelection();
+            ResetWheelSelectionToAll();
+        }
+
+        /// <summary>今の検索・クイックタブ・型・衣装の絞り込み（両タブ共有）。</summary>
+        private ParameterFilter CurrentFilter => new ParameterFilter(_quickTab, _searchText, _typeFilterIndex, _selectedPrefabGroupKey);
+
+        /// <summary>ホイールで「合うパラメータ」= 検索・クイックタブ・型・衣装を全部かけた集合（絞り込みなしなら null）。</summary>
+        private HashSet<string> GetWheelMatchingParamNames(ExParamManagerComponent comp)
+        {
+            if (_scanResult == null)
             {
                 return null;
             }
 
-            if (_filterSetCache != null
-                && ReferenceEquals(_filterSetScan, _scanResult)
-                && string.Equals(_filterSetGroupKey, _selectedPrefabGroupKey, StringComparison.Ordinal))
-            {
-                return _filterSetCache;
-            }
-
-            var set = new HashSet<string>(StringComparer.Ordinal);
-            for (int i = 0; i < _scanResult.Parameters.Count; i++)
-            {
-                ParameterSnapshot p = _scanResult.Parameters[i];
-                if (p.PrefabGroupKey == _selectedPrefabGroupKey && !string.IsNullOrEmpty(p.EffectiveName))
-                {
-                    set.Add(p.EffectiveName);
-                }
-            }
-
-            _filterSetCache = set;
-            _filterSetScan = _scanResult;
-            _filterSetGroupKey = _selectedPrefabGroupKey;
-            return set;
+            return CurrentFilter.BuildMatchingNames(_scanResult.Parameters, p => HasNonKeepRule(comp, p));
         }
 
         private string GetSelectedPrefabGroupDisplayName()
@@ -622,39 +600,13 @@ namespace Sebanne.ExParamManager.Editor
 
             if (_viewMode == ViewMode.ExMenuWheel)
             {
-                // ホイールタブにも「推奨の縮小をまとめて適用」と「衣装・Prefab 別」のグラフ（並び替え・折りたたみ・絞り込みは一覧タブと共有）
-                bool showGraph = _scanResult != null && _scanResult.PrefabGroups.Count >= 2;
-                bool showApplyAll = false;
-                int unappliedStrictIntSavings = 0;
-                if (_scanResult != null && comp != null && EnvironmentCapabilities.HasVrcSdk3106)
-                {
-                    CountTabs(comp, out _, out _, out _, out _, out _, out int unappliedStrictIntCount, out unappliedStrictIntSavings);
-                    showApplyAll = unappliedStrictIntCount > 0;
-                }
-
-                if (showGraph || showApplyAll)
-                {
-                    using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
-                    {
-                        if (showApplyAll)
-                        {
-                            using (new EditorGUILayout.HorizontalScope())
-                            {
-                                GUILayout.FlexibleSpace();
-                                DrawApplyAllStrictIntButton(comp, unappliedStrictIntSavings);
-                            }
-                        }
-
-                        if (showGraph)
-                        {
-                            DrawPrefabGroupSection(wheelMode: true);
-                        }
-                    }
-                }
+                // ホイールタブにも絞り込み（クイックタブ＋「推奨の縮小をまとめて適用」／検索＋型）と「衣装・Prefab 別」のグラフ。
+                // 絞り込みの状態は一覧タブと共有。並び替えはホイールには出さない（メニューの並びそのもの）
+                DrawFilterAndPrefabSection(comp, wheelMode: true);
             }
             else
             {
-                DrawFilterAndPrefabSection(comp);
+                DrawFilterAndPrefabSection(comp, wheelMode: false);
                 if (_onlyUnlinkedInListMode)
                 {
                     using (new EditorGUILayout.HorizontalScope(EditorStyles.helpBox))
@@ -1017,7 +969,11 @@ namespace Sebanne.ExParamManager.Editor
             }
         }
 
-        private void DrawFilterAndPrefabSection(ExParamManagerComponent comp)
+        /// <summary>
+        /// 絞り込みの行（クイックタブ＋「推奨の縮小をまとめて適用」／検索＋型＋並び替え）と「衣装・Prefab 別」のグラフ。
+        /// 一覧タブとホイールタブで共通。ホイールでは並び替えを出さず、「未使用かも」は一覧タブへ移るボタンにする。
+        /// </summary>
+        private void DrawFilterAndPrefabSection(ExParamManagerComponent comp, bool wheelMode)
         {
             if (_scanResult == null)
             {
@@ -1042,17 +998,19 @@ namespace Sebanne.ExParamManager.Editor
 
                 bool hasSdk3106 = EnvironmentCapabilities.HasVrcSdk3106;
                 string reducibleTabLabel = BuildReducibleTabLabel(reducibleCount, hasSdk3106, wrapTabs);
+                // ホイールでは「未使用かも」は一覧タブへ移って開く（メニューに無い物が中心で、ホイールにはほとんど出ないため）
+                string unusedTabLabel = wheelMode ? $"未使用かも ({unusedCount}) → 一覧" : $"未使用かも ({unusedCount})";
 
                 // クイック絞り込みタブ行（狭い幅では 2 行折り返し）
                 if (!wrapTabs)
                 {
                     using (new EditorGUILayout.HorizontalScope())
                     {
-                        DrawQuickTabButton(QuickFilterTab.All, $"すべて ({totalCount})");
-                        DrawQuickTabButton(QuickFilterTab.Reducible, reducibleTabLabel);
-                        DrawQuickTabButton(QuickFilterTab.UnusedCandidate, $"未使用かも ({unusedCount})");
-                        DrawQuickTabButton(QuickFilterTab.ChangedOnly, $"変更あり ({changedCount})");
-                        DrawQuickTabButton(QuickFilterTab.Protected, $"注意あり ({protectedCount})");
+                        DrawQuickTabButton(QuickFilterTab.All, $"すべて ({totalCount})", wheelMode);
+                        DrawQuickTabButton(QuickFilterTab.Reducible, reducibleTabLabel, wheelMode);
+                        DrawQuickTabButton(QuickFilterTab.UnusedCandidate, unusedTabLabel, wheelMode);
+                        DrawQuickTabButton(QuickFilterTab.ChangedOnly, $"変更あり ({changedCount})", wheelMode);
+                        DrawQuickTabButton(QuickFilterTab.Protected, $"注意あり ({protectedCount})", wheelMode);
 
                         GUILayout.FlexibleSpace();
 
@@ -1075,14 +1033,14 @@ namespace Sebanne.ExParamManager.Editor
                 {
                     using (new EditorGUILayout.HorizontalScope())
                     {
-                        DrawQuickTabButton(QuickFilterTab.All, $"すべて ({totalCount})");
-                        DrawQuickTabButton(QuickFilterTab.Reducible, reducibleTabLabel);
-                        DrawQuickTabButton(QuickFilterTab.UnusedCandidate, $"未使用かも ({unusedCount})");
+                        DrawQuickTabButton(QuickFilterTab.All, $"すべて ({totalCount})", wheelMode);
+                        DrawQuickTabButton(QuickFilterTab.Reducible, reducibleTabLabel, wheelMode);
+                        DrawQuickTabButton(QuickFilterTab.UnusedCandidate, unusedTabLabel, wheelMode);
                     }
                     using (new EditorGUILayout.HorizontalScope())
                     {
-                        DrawQuickTabButton(QuickFilterTab.ChangedOnly, $"変更あり ({changedCount})");
-                        DrawQuickTabButton(QuickFilterTab.Protected, $"注意あり ({protectedCount})");
+                        DrawQuickTabButton(QuickFilterTab.ChangedOnly, $"変更あり ({changedCount})", wheelMode);
+                        DrawQuickTabButton(QuickFilterTab.Protected, $"注意あり ({protectedCount})", wheelMode);
                         if (showApplyAll)
                         {
                             DrawApplyAllStrictIntButton(comp, unappliedStrictIntSavings);
@@ -1090,14 +1048,15 @@ namespace Sebanne.ExParamManager.Editor
                     }
                 }
 
-                if (_quickTab == QuickFilterTab.Reducible && !EnvironmentCapabilities.HasVrcSdk3106 && reducibleCount > 0)
+                // 旧 SDK の案内は一覧タブだけ（文中で「ExMenu ホイール」タブへ誘導しているため）
+                if (!wheelMode && _quickTab == QuickFilterTab.Reducible && !EnvironmentCapabilities.HasVrcSdk3106 && reducibleCount > 0)
                 {
                     EditorGUILayout.HelpBox(
                         "現在の VRChat SDK（3.10.5 以下）では bit 縮小は使えないため、ここに出る候補の縮小節約は 0 bit です。今すぐ減らす場合は「ExMenu ホイール」や「すべて」タブから不要項目の「削除 (0b)」「自分だけ (0b)」を選んでください。",
                         MessageType.Info);
                 }
 
-                // 検索・型・並び替え行
+                // 検索・型・並び替え行（並び替えは一覧タブだけ）
                 bool filterChanged = false;
                 string prevSearchText = _searchText;
                 int prevTypeFilterIndex = _typeFilterIndex;
@@ -1121,7 +1080,10 @@ namespace Sebanne.ExParamManager.Editor
 
                         EditorGUI.BeginChangeCheck();
                         _typeFilterIndex = EditorGUILayout.Popup(_typeFilterIndex, TypeFilterLabels, GUILayout.Width(88f));
-                        _sortModeIndex = EditorGUILayout.Popup(_sortModeIndex, SortModeLabels, GUILayout.Width(128f));
+                        if (!wheelMode)
+                        {
+                            _sortModeIndex = EditorGUILayout.Popup(_sortModeIndex, SortModeLabels, GUILayout.Width(128f));
+                        }
                         if (EditorGUI.EndChangeCheck())
                         {
                             filterChanged = true;
@@ -1150,7 +1112,10 @@ namespace Sebanne.ExParamManager.Editor
                     {
                         EditorGUI.BeginChangeCheck();
                         _typeFilterIndex = EditorGUILayout.Popup(_typeFilterIndex, TypeFilterLabels, GUILayout.ExpandWidth(true));
-                        _sortModeIndex = EditorGUILayout.Popup(_sortModeIndex, SortModeLabels, GUILayout.ExpandWidth(true));
+                        if (!wheelMode)
+                        {
+                            _sortModeIndex = EditorGUILayout.Popup(_sortModeIndex, SortModeLabels, GUILayout.ExpandWidth(true));
+                        }
                         if (EditorGUI.EndChangeCheck())
                         {
                             filterChanged = true;
@@ -1160,10 +1125,10 @@ namespace Sebanne.ExParamManager.Editor
 
                 if (filterChanged)
                 {
-                    // 検索・型（絞り込み）を変えた直後は「全部が対象」へ。並び替えだけなら選択は残す
+                    // 検索・型（絞り込み）を変えた直後は両タブとも「全部が対象」へ。並び替えだけなら選択は残す
                     if (!string.Equals(prevSearchText, _searchText, StringComparison.Ordinal) || prevTypeFilterIndex != _typeFilterIndex)
                     {
-                        ResetListSelection();
+                        ResetSelectionsForFilterChange();
                     }
                     else
                     {
@@ -1174,7 +1139,7 @@ namespace Sebanne.ExParamManager.Editor
                 // Prefab / 衣装別集計（2 グループ以上あるときのみ表示）
                 if (_scanResult.PrefabGroups.Count >= 2)
                 {
-                    DrawPrefabGroupSection(wheelMode: false);
+                    DrawPrefabGroupSection(wheelMode);
                 }
             }
         }
@@ -1190,7 +1155,7 @@ namespace Sebanne.ExParamManager.Editor
             GUI.backgroundColor = prev;
         }
 
-        private void DrawQuickTabButton(QuickFilterTab tab, string label)
+        private void DrawQuickTabButton(QuickFilterTab tab, string label, bool wheelMode)
         {
             bool active = _quickTab == tab;
             Color prev = GUI.backgroundColor;
@@ -1199,16 +1164,33 @@ namespace Sebanne.ExParamManager.Editor
                 GUI.backgroundColor = new Color(0.38f, 0.62f, 0.90f, 1f);
             }
 
-            if (GUILayout.Toggle(active, label, EditorStyles.miniButton, GUILayout.Height(20f)))
+            bool next = GUILayout.Toggle(active, label, EditorStyles.miniButton, GUILayout.Height(20f));
+            if (wheelMode && tab == QuickFilterTab.UnusedCandidate)
             {
-                if (!active)
+                // ホイールでは押したら（すでに選ばれていても）一覧タブへ移って「未使用かも」を開く
+                if (next != active)
                 {
-                    _quickTab = tab;
-                    ResetListSelection();
+                    QueueUiAction(OpenUnusedCandidatesInList);
                 }
+            }
+            else if (next && !active)
+            {
+                _quickTab = tab;
+                ResetSelectionsForFilterChange();
             }
 
             GUI.backgroundColor = prev;
+        }
+
+        /// <summary>ホイールの「未使用かも → 一覧」: 一覧タブへ移って「未使用かも」を開く（「メニューに無い物だけ」は外す）。</summary>
+        private void OpenUnusedCandidatesInList()
+        {
+            _quickTab = QuickFilterTab.UnusedCandidate;
+            _onlyUnlinkedInListMode = false;
+            _viewMode = ViewMode.ParameterList;
+            EditorPrefs.SetInt(ViewModePrefKey, (int)_viewMode);
+            ResetSelectionsForFilterChange();
+            Repaint();
         }
 
         private List<PrefabBitGroup> GetOrderedPrefabGroups()
@@ -1295,8 +1277,7 @@ namespace Sebanne.ExParamManager.Editor
         private void SetPrefabGroupFilter(string groupKey)
         {
             _selectedPrefabGroupKey = groupKey ?? string.Empty;
-            ResetListSelection();
-            ResetWheelSelectionToAll();
+            ResetSelectionsForFilterChange();
         }
 
         private void DrawPrefabGroupSection(bool wheelMode)
@@ -2071,7 +2052,8 @@ namespace Sebanne.ExParamManager.Editor
             }
         }
 
-        private string BuildListFilterDescription()
+        /// <summary>両タブ共有の絞り込み（タブ・検索・型・衣装）を、見出しに出す言葉で並べる。</summary>
+        private List<string> CollectSharedFilterParts()
         {
             var parts = new List<string>();
             if (_quickTab != QuickFilterTab.All)
@@ -2090,6 +2072,18 @@ namespace Sebanne.ExParamManager.Editor
             {
                 parts.Add($"衣装「{GetSelectedPrefabGroupDisplayName()}」");
             }
+            return parts;
+        }
+
+        /// <summary>ホイールの見出し用（例: タブ「変更あり」・検索「ear」）。絞り込みなしなら空。</summary>
+        private string BuildSharedFilterText()
+        {
+            return string.Join("・", CollectSharedFilterParts());
+        }
+
+        private string BuildListFilterDescription()
+        {
+            List<string> parts = CollectSharedFilterParts();
             if (_onlyUnlinkedInListMode)
             {
                 parts.Add("メニューに無い物だけ");
@@ -2941,44 +2935,14 @@ namespace Sebanne.ExParamManager.Editor
                 return new List<ParameterSnapshot>();
             }
 
-            IEnumerable<ParameterSnapshot> query = _scanResult.Parameters;
+            // 検索・クイックタブ・型・衣装はホイールと共通の判定（ParameterFilter）。「メニューに無い物だけ」と並び替えは一覧だけ
+            ParameterFilter filter = CurrentFilter;
+            Func<ParameterSnapshot, bool> hasChange = p => HasNonKeepRule(comp, p);
+            IEnumerable<ParameterSnapshot> query = _scanResult.Parameters.Where(p => filter.Matches(p, hasChange));
 
             if (_onlyUnlinkedInListMode)
             {
                 query = query.Where(p => !_scanResult.MenuReferencedParamNames.Contains(p.EffectiveName));
-            }
-
-            if (!string.IsNullOrEmpty(_selectedPrefabGroupKey))
-            {
-                query = query.Where(p => p.PrefabGroupKey == _selectedPrefabGroupKey);
-            }
-
-            if (!string.IsNullOrWhiteSpace(_searchText))
-            {
-                query = query.Where(p =>
-                    p.EffectiveName.IndexOf(_searchText, StringComparison.OrdinalIgnoreCase) >= 0
-                    || (!string.IsNullOrEmpty(p.PrimaryMenuLabel)
-                        && p.PrimaryMenuLabel.IndexOf(_searchText, StringComparison.OrdinalIgnoreCase) >= 0));
-            }
-
-            if (_typeFilterIndex == 1) query = query.Where(p => p.ValueKind == ParameterValueKind.Float);
-            else if (_typeFilterIndex == 2) query = query.Where(p => p.ValueKind == ParameterValueKind.Int);
-            else if (_typeFilterIndex == 3) query = query.Where(p => p.ValueKind == ParameterValueKind.Bool);
-
-            switch (_quickTab)
-            {
-                case QuickFilterTab.Reducible:
-                    query = query.Where(p => p.Suggestion.HasStrictIntRecommendation || p.Suggestion.IsRadialFloatReferenceCandidate);
-                    break;
-                case QuickFilterTab.UnusedCandidate:
-                    query = query.Where(p => p.Suggestion.IsUnusedCandidate);
-                    break;
-                case QuickFilterTab.ChangedOnly:
-                    query = query.Where(p => HasNonKeepRule(comp, p));
-                    break;
-                case QuickFilterTab.Protected:
-                    query = query.Where(p => p.ProtectionFlags != ProtectionFlags.None);
-                    break;
             }
 
             return ParameterSortHelper.Sort(query, IndexToSortMode(_sortModeIndex));
@@ -3217,7 +3181,12 @@ namespace Sebanne.ExParamManager.Editor
                     _pendingUiAction = () =>
                     {
                         _onlyUnlinkedInListMode = true;
-                        _quickTab = QuickFilterTab.All;
+                        if (_quickTab != QuickFilterTab.All)
+                        {
+                            // クイックタブは両タブ共有なので、変えたらホイールの選択も「全部が対象」へ
+                            _quickTab = QuickFilterTab.All;
+                            ResetWheelSelectionToAll();
+                        }
                         _viewMode = ViewMode.ParameterList;
                         EditorPrefs.SetInt(ViewModePrefKey, (int)_viewMode);
                         ResetListSelection();
@@ -3227,7 +3196,9 @@ namespace Sebanne.ExParamManager.Editor
                 },
             };
 
-            _wheelState.FilterParamNames = GetPrefabGroupFilterParamNames();
+            // 合うパラメータ（検索・クイックタブ・型・衣装）が配下に無いスライスを暗くする。検索はスライスの名前に当たった物も明るく
+            _wheelState.FilterParamNames = GetWheelMatchingParamNames(comp);
+            _wheelState.SearchText = _searchText ?? string.Empty;
             _wheelDrawer.Draw(_scanResult, comp, _wheelState, _paramLookup, callbacks, this, paneWidth, maxHeight);
         }
 
@@ -3274,7 +3245,7 @@ namespace Sebanne.ExParamManager.Editor
                 if (_wheelState.Selection.Mode == ParameterSelectionMode.Multi)
                 {
                     List<ExMenuItemEntry> selectedItems = GetWheelMultiSelectedItems(currentNode);
-                    List<ParameterSnapshot> multiTargets = ResolveWheelTargets(SelectionBatchRules.CollectItemParameterNames(selectedItems));
+                    List<ParameterSnapshot> multiTargets = ResolveWheelTargets(comp, SelectionBatchRules.CollectItemParameterNames(selectedItems));
                     DrawWheelMultiHeader(comp, selectedItems.Count, multiTargets);
                     _rightScroll = EditorGUILayout.BeginScrollView(_rightScroll);
                     try
@@ -3403,14 +3374,14 @@ namespace Sebanne.ExParamManager.Editor
                 }
                 else
                 {
-                    // 全部が対象（光らせず、見出しで対象を示す）
-                    List<ParameterSnapshot> allTargets = ResolveWheelTargets(currentNode.UniqueParameterNames);
+                    // 全部が対象（光らせず、見出しで対象と、かかっている絞り込みを示す）
+                    List<ParameterSnapshot> allTargets = ResolveWheelTargets(comp, currentNode.UniqueParameterNames);
                     SumBits(comp, allTargets, out int beforeBits, out int afterBits);
                     string bitText = beforeBits != afterBits ? $"合計 {beforeBits}b → {afterBits}b" : $"合計 {beforeBits}b";
-                    string groupName = GetSelectedPrefabGroupDisplayName();
-                    string targetLine = string.IsNullOrEmpty(groupName)
+                    string filterText = BuildSharedFilterText();
+                    string targetLine = string.IsNullOrEmpty(filterText)
                         ? $"表示中すべて（{allTargets.Count}件）が対象 / {bitText}"
-                        : $"衣装「{groupName}」で絞り込み中・表示中すべて（{allTargets.Count}件）が対象 / {bitText}";
+                        : $"{filterText}で絞り込み中・表示中すべて（{allTargets.Count}件）が対象 / {bitText}";
 
                     using (new EditorGUILayout.VerticalScope(GUILayout.ExpandWidth(true)))
                     {
@@ -3520,16 +3491,16 @@ namespace Sebanne.ExParamManager.Editor
                 EditorGUILayout.Space(4f);
             }
 
-            // 全部が対象 = 今のノード配下（衣装で絞り込み中なら、その衣装のパラメータだけ）
-            List<ParameterSnapshot> nodeParams = ResolveWheelTargets(currentNode.UniqueParameterNames);
-            string groupName = GetSelectedPrefabGroupDisplayName();
+            // 全部が対象 = 合うパラメータ（検索・クイックタブ・型・衣装）∩ 今のノード配下
+            List<ParameterSnapshot> nodeParams = ResolveWheelTargets(comp, currentNode.UniqueParameterNames);
+            bool filtered = CurrentFilter.IsActive;
 
             SumBits(comp, nodeParams, out int beforeBits, out int afterBits);
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
-                string title = string.IsNullOrEmpty(groupName)
+                string title = !filtered
                     ? $"{currentNode.Title} 配下のパラメータ（{nodeParams.Count} 件）"
-                    : $"{currentNode.Title} 配下の「{groupName}」のパラメータ（{nodeParams.Count} 件）";
+                    : $"{currentNode.Title} 配下で絞り込みに合うパラメータ（{nodeParams.Count} 件）";
                 EditorGUILayout.LabelField(title, _sectionHeaderStyle);
                 string bitLine = beforeBits != afterBits
                     ? $"重複除外 合計消費: {beforeBits} bit → {afterBits} bit（-{beforeBits - afterBits} bit）"
@@ -3541,7 +3512,13 @@ namespace Sebanne.ExParamManager.Editor
             if (nodeParams.Count > 0)
             {
                 EditorGUILayout.Space(4f);
-                bool narrowed = SelectionBatchRules.IsWheelRangeNarrowed(_wheelState.Path.Count, _selectedPrefabGroupKey);
+                // ルートでも、タブ・検索・型・衣装で絞り込んでいれば「絞られている」
+                bool narrowed = SelectionBatchRules.IsWheelRangeNarrowed(
+                    _wheelState.Path.Count,
+                    _selectedPrefabGroupKey,
+                    _quickTab == QuickFilterTab.All,
+                    _searchText,
+                    _typeFilterIndex);
                 DrawBatchActionBlock(
                     comp,
                     nodeParams,
@@ -3550,16 +3527,16 @@ namespace Sebanne.ExParamManager.Editor
                     p => _wheelState.Path.Count <= 1
                         ? SelectionBatchRules.IsListBatchSafe(p, _scanResult?.MenuItemLabelsByParam)
                         : IsSafeSubmenuExclusiveParameter(currentNode, p),
-                    $"まとめて削除・自分だけは、サブメニューを開くか、上の「衣装・Prefab 別」で絞り込むか、{ExMenuWheelDrawer.ActionKeyName}+クリックで項目を選ぶと使えます。");
+                    $"まとめて削除・自分だけは、サブメニューを開くか、上のタブ・検索・型・「衣装・Prefab 別」で絞り込むか、{ExMenuWheelDrawer.ActionKeyName}+クリックで項目を選ぶと使えます。");
             }
 
             EditorGUILayout.Space(4f);
 
             if (nodeParams.Count == 0)
             {
-                string emptyMsg = string.IsNullOrEmpty(groupName)
+                string emptyMsg = !filtered
                     ? "この階層配下には同期パラメータが紐づいていません（左のホイール項目をクリックすると個別確認できます）。"
-                    : $"この階層配下には「{groupName}」のパラメータがありません（グラフの「すべてに戻す」で絞り込みを外せます）。";
+                    : "この階層配下には絞り込みに合うパラメータがありません（上のタブを「すべて」・検索を空・型を「全型」・グラフの「すべてに戻す」で絞り込みを外せます）。";
                 EditorGUILayout.HelpBox(emptyMsg, MessageType.Info);
                 return;
             }
@@ -3590,22 +3567,22 @@ namespace Sebanne.ExParamManager.Editor
         }
 
         /// <summary>
-        /// パラメータ名の並びを、ホイールの対象（同期パラメータ一覧にある物・衣装で絞り込み中ならその衣装の物）へ解決し、
-        /// 消費 bit が大きい順に並べる。
+        /// パラメータ名の並びを、ホイールの対象（同期パラメータ一覧にある物・絞り込み中なら合うパラメータだけ）へ解決し、
+        /// 消費 bit が大きい順に並べる。検索がスライスの名前だけに当たった物は、パラメータが合わなければ対象にしない。
         /// </summary>
-        private List<ParameterSnapshot> ResolveWheelTargets(IReadOnlyList<string> paramNames)
+        private List<ParameterSnapshot> ResolveWheelTargets(ExParamManagerComponent comp, IReadOnlyList<string> paramNames)
         {
-            HashSet<string> groupFilter = GetPrefabGroupFilterParamNames();
             var result = new List<ParameterSnapshot>();
             if (paramNames == null)
             {
                 return result;
             }
 
+            HashSet<string> matchNames = GetWheelMatchingParamNames(comp);
             for (int i = 0; i < paramNames.Count; i++)
             {
                 string name = paramNames[i];
-                if (groupFilter != null && !groupFilter.Contains(name))
+                if (matchNames != null && !matchNames.Contains(name))
                 {
                     continue;
                 }
@@ -3642,10 +3619,10 @@ namespace Sebanne.ExParamManager.Editor
         {
             SumBits(comp, targets, out int beforeBits, out int afterBits);
             string bitText = beforeBits != afterBits ? $"合計 {beforeBits}b → {afterBits}b" : $"合計 {beforeBits}b";
-            string groupName = GetSelectedPrefabGroupDisplayName();
-            string subLine = string.IsNullOrEmpty(groupName)
+            string filterText = BuildSharedFilterText();
+            string subLine = string.IsNullOrEmpty(filterText)
                 ? $"{bitText} ／ Esc か中央クリックで表示中すべてへ"
-                : $"衣装「{groupName}」の物だけ ／ {bitText} ／ Esc か中央クリックで表示中すべてへ";
+                : $"{filterText}に合う物だけ ／ {bitText} ／ Esc か中央クリックで表示中すべてへ";
 
             using (new EditorGUILayout.HorizontalScope(EditorStyles.helpBox, GUILayout.ExpandHeight(false)))
             {
@@ -3677,7 +3654,10 @@ namespace Sebanne.ExParamManager.Editor
         {
             if (targets.Count == 0)
             {
-                EditorGUILayout.HelpBox("選んだ項目には同期パラメータが紐づいていません。", MessageType.Info);
+                string emptyMsg = CurrentFilter.IsActive
+                    ? "選んだ項目には絞り込みに合うパラメータがありません（名前が検索に当たっただけの項目は対象になりません）。"
+                    : "選んだ項目には同期パラメータが紐づいていません。";
+                EditorGUILayout.HelpBox(emptyMsg, MessageType.Info);
                 return;
             }
 

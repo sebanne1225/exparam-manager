@@ -4,6 +4,121 @@ using System.Collections.Generic;
 namespace Sebanne.ExParamManager.Editor
 {
     /// <summary>
+    /// クイックタブ（すべて / 減らせそう / 未使用かも / 変更あり / 注意あり）。一覧タブとホイールタブで共有。
+    /// </summary>
+    public enum QuickFilterTab
+    {
+        All = 0,
+        Reducible = 1,
+        UnusedCandidate = 2,
+        ChangedOnly = 3,
+        Protected = 4,
+    }
+
+    /// <summary>
+    /// 検索・クイックタブ・型・衣装の絞り込み（一覧タブとホイールタブで共有）。Unity の画面に依存しない判定だけ。
+    /// 一覧の「メニューに無い物だけ」と並び替えは一覧だけの物なので含めない。
+    /// </summary>
+    public readonly struct ParameterFilter
+    {
+        public readonly QuickFilterTab QuickTab;
+        public readonly string SearchText;
+        public readonly int TypeFilterIndex; // 0=全型, 1=Float, 2=Int, 3=Bool
+        public readonly string PrefabGroupKey;
+
+        public ParameterFilter(QuickFilterTab quickTab, string searchText, int typeFilterIndex, string prefabGroupKey)
+        {
+            QuickTab = quickTab;
+            SearchText = searchText ?? string.Empty;
+            TypeFilterIndex = typeFilterIndex;
+            PrefabGroupKey = prefabGroupKey ?? string.Empty;
+        }
+
+        /// <summary>どれか 1 つでも絞り込みがかかっているか（空白だけの検索は数えない）。</summary>
+        public bool IsActive => SelectionBatchRules.IsListRangeNarrowed(QuickTab == QuickFilterTab.All, SearchText, TypeFilterIndex, PrefabGroupKey);
+
+        /// <summary>文字列が検索に当たるか（大文字小文字を区別しない・検索が空白だけなら当たらない）。</summary>
+        public static bool TextHitsSearch(string text, string searchText)
+        {
+            return !string.IsNullOrWhiteSpace(searchText)
+                && !string.IsNullOrEmpty(text)
+                && text.IndexOf(searchText, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        /// <summary>
+        /// パラメータが全部の絞り込みに合うか。検索は「パラメータ名」か「メニューの名前（最初に見つかった物）」に当てる。
+        /// <paramref name="hasChange"/> は「変更あり」の判定（null なら変更なし扱い）。
+        /// </summary>
+        public bool Matches(ParameterSnapshot p, Func<ParameterSnapshot, bool> hasChange)
+        {
+            if (p == null)
+            {
+                return false;
+            }
+
+            if (!string.IsNullOrEmpty(PrefabGroupKey) && p.PrefabGroupKey != PrefabGroupKey)
+            {
+                return false;
+            }
+
+            if (!string.IsNullOrWhiteSpace(SearchText)
+                && !TextHitsSearch(p.EffectiveName, SearchText)
+                && !TextHitsSearch(p.PrimaryMenuLabel, SearchText))
+            {
+                return false;
+            }
+
+            if ((TypeFilterIndex == 1 && p.ValueKind != ParameterValueKind.Float)
+                || (TypeFilterIndex == 2 && p.ValueKind != ParameterValueKind.Int)
+                || (TypeFilterIndex == 3 && p.ValueKind != ParameterValueKind.Bool))
+            {
+                return false;
+            }
+
+            switch (QuickTab)
+            {
+                case QuickFilterTab.Reducible:
+                    return p.Suggestion.HasStrictIntRecommendation || p.Suggestion.IsRadialFloatReferenceCandidate;
+                case QuickFilterTab.UnusedCandidate:
+                    return p.Suggestion.IsUnusedCandidate;
+                case QuickFilterTab.ChangedOnly:
+                    return hasChange != null && hasChange(p);
+                case QuickFilterTab.Protected:
+                    return p.ProtectionFlags != ProtectionFlags.None;
+                default:
+                    return true;
+            }
+        }
+
+        /// <summary>
+        /// 絞り込みに合うパラメータ名の集合（ホイールの暗転・対象に使う）。絞り込みが無ければ null（暗くしない）。
+        /// 絞り込みはあるが 1 つも合わない時は空の集合。
+        /// </summary>
+        public HashSet<string> BuildMatchingNames(IEnumerable<ParameterSnapshot> parameters, Func<ParameterSnapshot, bool> hasChange)
+        {
+            if (!IsActive)
+            {
+                return null;
+            }
+
+            var set = new HashSet<string>(StringComparer.Ordinal);
+            if (parameters == null)
+            {
+                return set;
+            }
+
+            foreach (ParameterSnapshot p in parameters)
+            {
+                if (p != null && !string.IsNullOrEmpty(p.EffectiveName) && Matches(p, hasChange))
+                {
+                    set.Add(p.EffectiveName);
+                }
+            }
+            return set;
+        }
+    }
+
+    /// <summary>
     /// 右パネルの対象を決める選択の 3 状態。
     /// </summary>
     public enum ParameterSelectionMode
@@ -248,10 +363,18 @@ namespace Sebanne.ExParamManager.Editor
                 || !string.IsNullOrEmpty(prefabGroupKey);
         }
 
-        /// <summary>ホイールで範囲が絞られているか（ルート以外のサブメニュー・衣装で絞り込み中）。</summary>
-        public static bool IsWheelRangeNarrowed(int pathCount, string prefabGroupKey)
+        /// <summary>
+        /// ホイールで範囲が絞られているか（ルート以外のサブメニュー・衣装・クイックタブが「すべて」以外・検索あり・型あり）。
+        /// ルートでも絞り込みがかかっていれば「絞られている」と数える。
+        /// </summary>
+        public static bool IsWheelRangeNarrowed(
+            int pathCount,
+            string prefabGroupKey,
+            bool quickTabIsAll = true,
+            string searchText = null,
+            int typeFilterIndex = 0)
         {
-            return pathCount > 1 || !string.IsNullOrEmpty(prefabGroupKey);
+            return pathCount > 1 || IsListRangeNarrowed(quickTabIsAll, searchText, typeFilterIndex, prefabGroupKey);
         }
 
         /// <summary>
@@ -337,7 +460,64 @@ namespace Sebanne.ExParamManager.Editor
         }
 
         /// <summary>
-        /// スライスが衣装・ギミックのパラメータと 1 つでも重なるか（重ならないスライスは暗くする）。
+        /// ホイールのスライスを暗くするか。<paramref name="matchNames"/>（絞り込みに合うパラメータ名）が null なら絞り込みなし＝暗くしない。
+        /// 配下に合うパラメータが 1 つも無く、検索がスライスの名前（サブメニューは配下の項目名も）にも当たらない時だけ暗くする。
+        /// </summary>
+        public static bool IsWheelSliceDimmed(ExMenuItemEntry item, ICollection<string> matchNames, string searchText)
+        {
+            if (item == null || matchNames == null)
+            {
+                return false;
+            }
+
+            return !ItemTouchesAny(item, matchNames) && !ItemNameHitsSearch(item, searchText);
+        }
+
+        /// <summary>
+        /// メニュー項目の名前が検索に当たるか（大文字小文字を区別しない・検索が空白だけなら当たらない）。
+        /// サブメニューは配下の項目名も見る（深い所の項目へたどる道を明るくするため）。
+        /// </summary>
+        public static bool ItemNameHitsSearch(ExMenuItemEntry item, string searchText)
+        {
+            if (item == null || string.IsNullOrWhiteSpace(searchText))
+            {
+                return false;
+            }
+
+            return ItemNameHitsSearchRecursive(item, searchText, 0);
+        }
+
+        private const int MaxNameSearchDepth = 64;
+
+        private static bool ItemNameHitsSearchRecursive(ExMenuItemEntry item, string searchText, int depth)
+        {
+            if (item == null || depth > MaxNameSearchDepth)
+            {
+                return false;
+            }
+
+            if (ParameterFilter.TextHitsSearch(item.DisplayName, searchText))
+            {
+                return true;
+            }
+
+            if (item.SubMenuNode == null)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < item.SubMenuNode.Items.Count; i++)
+            {
+                if (ItemNameHitsSearchRecursive(item.SubMenuNode.Items[i], searchText, depth + 1))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// スライスが絞り込みに合うパラメータと 1 つでも重なるか（配下を含む）。
         /// <paramref name="paramNames"/> が null なら絞り込みなし＝常に true。
         /// </summary>
         public static bool ItemTouchesAny(ExMenuItemEntry item, ICollection<string> paramNames)
