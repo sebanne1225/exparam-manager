@@ -622,12 +622,33 @@ namespace Sebanne.ExParamManager.Editor
 
             if (_viewMode == ViewMode.ExMenuWheel)
             {
-                // ホイールタブにも「衣装・Prefab 別」のグラフ（並び替え・折りたたみ・絞り込みは一覧タブと共有）
-                if (_scanResult != null && _scanResult.PrefabGroups.Count >= 2)
+                // ホイールタブにも「推奨の縮小をまとめて適用」と「衣装・Prefab 別」のグラフ（並び替え・折りたたみ・絞り込みは一覧タブと共有）
+                bool showGraph = _scanResult != null && _scanResult.PrefabGroups.Count >= 2;
+                bool showApplyAll = false;
+                int unappliedStrictIntSavings = 0;
+                if (_scanResult != null && comp != null && EnvironmentCapabilities.HasVrcSdk3106)
+                {
+                    CountTabs(comp, out _, out _, out _, out _, out _, out int unappliedStrictIntCount, out unappliedStrictIntSavings);
+                    showApplyAll = unappliedStrictIntCount > 0;
+                }
+
+                if (showGraph || showApplyAll)
                 {
                     using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
                     {
-                        DrawPrefabGroupSection(wheelMode: true);
+                        if (showApplyAll)
+                        {
+                            using (new EditorGUILayout.HorizontalScope())
+                            {
+                                GUILayout.FlexibleSpace();
+                                DrawApplyAllStrictIntButton(comp, unappliedStrictIntSavings);
+                            }
+                        }
+
+                        if (showGraph)
+                        {
+                            DrawPrefabGroupSection(wheelMode: true);
+                        }
                     }
                 }
             }
