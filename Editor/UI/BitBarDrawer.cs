@@ -198,7 +198,7 @@ namespace Sebanne.ExParamManager.Editor
         }
 
         /// <summary>
-        /// 衣装・Prefab 別の色分けバーを描く。左クリックは <see cref="PrefabGroupClickKind.Left"/>、
+        /// Prefab 別の色分けバーを描く。左クリックは <see cref="PrefabGroupClickKind.Left"/>、
         /// 右クリックは <see cref="PrefabGroupClickKind.Context"/> を返す（どちらでも押された区間のキーと Root を返す）。
         /// <paramref name="clickHint"/> はツールチップ末尾の操作説明（タブごとに違う）。
         /// </summary>

@@ -600,7 +600,7 @@ namespace Sebanne.ExParamManager.Editor
 
             if (_viewMode == ViewMode.ExMenuWheel)
             {
-                // ホイールタブにも絞り込み（クイックタブ＋「推奨の縮小をまとめて適用」／検索＋型）と「衣装・Prefab 別」のグラフ。
+                // ホイールタブにも絞り込み（クイックタブ＋「推奨の縮小をまとめて適用」／検索＋型）と「Prefab 別」のグラフ。
                 // 絞り込みの状態は一覧タブと共有。並び替えはホイールには出さない（メニューの並びそのもの）
                 DrawFilterAndPrefabSection(comp, wheelMode: true);
             }
@@ -970,7 +970,7 @@ namespace Sebanne.ExParamManager.Editor
         }
 
         /// <summary>
-        /// 絞り込みの行（クイックタブ＋「推奨の縮小をまとめて適用」／検索＋型＋並び替え）と「衣装・Prefab 別」のグラフ。
+        /// 絞り込みの行（クイックタブ＋「推奨の縮小をまとめて適用」／検索＋型＋並び替え）と「Prefab 別」のグラフ。
         /// 一覧タブとホイールタブで共通。ホイールでは並び替えを出さず、「未使用かも」は一覧タブへ移るボタンにする。
         /// </summary>
         private void DrawFilterAndPrefabSection(ExParamManagerComponent comp, bool wheelMode)
@@ -1136,7 +1136,7 @@ namespace Sebanne.ExParamManager.Editor
                     }
                 }
 
-                // Prefab / 衣装別集計（2 グループ以上あるときのみ表示）
+                // Prefab 別集計（2 グループ以上あるときのみ表示）
                 if (_scanResult.PrefabGroups.Count >= 2)
                 {
                     DrawPrefabGroupSection(wheelMode);
@@ -1263,7 +1263,7 @@ namespace Sebanne.ExParamManager.Editor
             }
             else
             {
-                menu.AddItem(new GUIContent("この衣装で絞り込む"), false, () =>
+                menu.AddItem(new GUIContent("この Prefab で絞り込む"), false, () =>
                 {
                     SetPrefabGroupFilter(groupKey);
                     Repaint();
@@ -1288,8 +1288,8 @@ namespace Sebanne.ExParamManager.Editor
                 : null;
 
             string foldTitle = selectedGroup != null
-                ? $"衣装・Prefab 別（{ordered.Count}｜選択中: {selectedGroup.DisplayName}）"
-                : $"衣装・Prefab 別（{ordered.Count} グループ）";
+                ? $"Prefab 別（{ordered.Count}｜選択中: {selectedGroup.DisplayName}）"
+                : $"Prefab 別（{ordered.Count} グループ）";
 
             using (new EditorGUILayout.HorizontalScope())
             {
@@ -1310,7 +1310,7 @@ namespace Sebanne.ExParamManager.Editor
             }
 
             string barHint = wheelMode
-                ? "クリックでホイールをこの衣装で絞り込み（再クリックで解除）／右クリックで Hierarchy 表示など"
+                ? "クリックでホイールをこの Prefab で絞り込み（再クリックで解除）／右クリックで Hierarchy 表示など"
                 : "クリックで絞り込み＆Hierarchy 表示（再クリックで解除）／右クリックでメニュー";
             PrefabGroupClickKind barClick = BitBarDrawer.DrawPrefabGroupRatioBar(
                 ordered,
@@ -1395,7 +1395,7 @@ namespace Sebanne.ExParamManager.Editor
             bool active = _selectedPrefabGroupKey == g.GroupKey;
             float pctUsed = g.TotalSyncedBits * 100f / totalBits;
             string clickHint = wheelMode
-                ? "クリックでホイールをこの衣装で絞り込み（再クリックで解除）\n右クリックで Hierarchy 表示など"
+                ? "クリックでホイールをこの Prefab で絞り込み（再クリックで解除）\n右クリックで Hierarchy 表示など"
                 : "クリックで絞り込み＆Hierarchy で場所を表示（再クリックで解除）\n右クリックでメニュー";
             string tip = $"{g.DisplayName}\n{g.TotalSyncedBits} bit（使用分の {pctUsed:0.0}% / {g.SyncedParameterCount} 個の同期パラメータ）\n{clickHint}";
 
@@ -1989,7 +1989,7 @@ namespace Sebanne.ExParamManager.Editor
                 targets,
                 SelectionBatchRules.AllowDestructiveBatch(mode, narrowed),
                 p => SelectionBatchRules.IsListBatchSafe(p, labelsByParam),
-                $"まとめて削除・自分だけは、上のタブ・検索・型・「衣装・Prefab 別」で絞り込むか、{ExMenuWheelDrawer.ActionKeyName}+クリック / Shift+クリックで行を選ぶと使えます（全件をうっかり消さないため）。");
+                $"まとめて削除・自分だけは、上のタブ・検索・型・「Prefab 別」で絞り込むか、{ExMenuWheelDrawer.ActionKeyName}+クリック / Shift+クリックで行を選ぶと使えます（全件をうっかり消さないため）。");
 
             EditorGUILayout.Space(4f);
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
@@ -2070,7 +2070,7 @@ namespace Sebanne.ExParamManager.Editor
             }
             if (!string.IsNullOrEmpty(_selectedPrefabGroupKey))
             {
-                parts.Add($"衣装「{GetSelectedPrefabGroupDisplayName()}」");
+                parts.Add($"Prefab「{GetSelectedPrefabGroupDisplayName()}」");
             }
             return parts;
         }
@@ -3527,7 +3527,7 @@ namespace Sebanne.ExParamManager.Editor
                     p => _wheelState.Path.Count <= 1
                         ? SelectionBatchRules.IsListBatchSafe(p, _scanResult?.MenuItemLabelsByParam)
                         : IsSafeSubmenuExclusiveParameter(currentNode, p),
-                    $"まとめて削除・自分だけは、サブメニューを開くか、上のタブ・検索・型・「衣装・Prefab 別」で絞り込むか、{ExMenuWheelDrawer.ActionKeyName}+クリックで項目を選ぶと使えます。");
+                    $"まとめて削除・自分だけは、サブメニューを開くか、上のタブ・検索・型・「Prefab 別」で絞り込むか、{ExMenuWheelDrawer.ActionKeyName}+クリックで項目を選ぶと使えます。");
             }
 
             EditorGUILayout.Space(4f);

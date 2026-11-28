@@ -9,7 +9,7 @@ It visualizes Expression Parameters consumption against the 256-bit limit, trace
 
 ## 主な機能（何ができるか）
 
-- **合計 bit バー ＋ 衣装・Prefab 別 色分け割合バー／等幅グリッド**: 256 bit 上限に対する変更前→変更後の消費 bit をプレビューし、色分け割合バーと等幅グリッド（`Hierarchy順` / `消費bit順` 切替・クリックで絞り込み＆Hierarchy 表示）で消費内訳を把握できます。
+- **合計 bit バー ＋ Prefab 別 色分け割合バー／等幅グリッド**: 256 bit 上限に対する変更前→変更後の消費 bit をプレビューし、色分け割合バーと等幅グリッド（`Hierarchy順` / `消費bit順` 切替・クリックで絞り込み＆Hierarchy 表示）で消費内訳を把握できます。
 - **パラメータ逆引き（4 面スキャン）**:
   - **メニュー**: Extract Menu 済みの `MA Menu Group` / `MA Menu Item` は対象 GameObject 参照、未実行の場合は `VRCExpressionsMenu` アセット参照を表示します。
   - **Animator（5 か所）**: `Transition Conditions` / `AnyState Transitions` / `BlendTree` 再帰 / `State` の有効な `*ParameterActive` / `VRCAvatarParameterDriver`（`Copy` 元 `sourceParam` 含む）を走査します（`AnimatorOverrideController` 対応）。
@@ -66,7 +66,7 @@ It visualizes Expression Parameters consumption against the 256-bit limit, trace
 ## 使い方
 
 1. メニューバー `Tools/Sebanne/ExParam Manager`（またはアバタールートの `Add Component` → `ExParam Manager/ExParam Manager`）からウィンドウを開き、閲覧モードの場合は「ExParam Manager を追加して編集を始める」を押します。
-2. まずは上部の同期 bit バーと「衣装・Prefab 別」の色分け割合バー（`Hierarchy順` / `消費bit順` 切替可）で、どの衣装・ギミックが何 bit 使っているかを把握します。
+2. まずは上部の同期 bit バーと「Prefab 別」の色分け割合バー（`Hierarchy順` / `消費bit順` 切替可）で、どの衣装・ギミックが何 bit 使っているかを把握します。
 3. **初見・安全確認の進め方**:
    - クイックタブ **`減らせそう`**（および **`未使用かも`**）を開き、一覧から候補を選びます。
    - 詳細パネルの「パラメーターを見る」「メニューを見る」「どこで使われているか」や保護注意理由を確認し、用途・他人への見え方（`[？ 方法の違い]` で確認可）に納得できたものだけ操作を選びます。
