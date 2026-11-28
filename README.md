@@ -9,7 +9,7 @@ It visualizes Expression Parameters consumption against the 256-bit limit, trace
 
 ## 主な機能（何ができるか）
 
-- **合計 bit バー ＋ 衣装・Prefab 別 色分け割合バー／等幅グリッド**: 256 bit 上限に対する変更前→変更後の消費 bit をプレビューし、色分け割合バーと等幅グリッド（`Hierarchy順` / `消費bit順` 切替・クリックで絞り込み＆Hierarchy 表示）で消費内訳を把握できます。
+- **合計 bit バー ＋ 衣装・Prefab 別 色分け割合バー／等幅グリッド**: 256 bit 上限に対する変更前→変更後の消費 bit をプレビューし、色分け割合バーと等幅グリッド（`Hierarchy順` / `消費bit順` 切替・クリックで絞り込み・右クリックで Hierarchy 表示）で消費内訳を把握できます。
 - **パラメータ逆引き（4 面スキャン）**:
   - **メニュー**: Extract Menu 済みの `MA Menu Group` / `MA Menu Item` は対象 GameObject 参照、未実行の場合は `VRCExpressionsMenu` アセット参照を表示します。
   - **Animator（5 か所）**: `Transition Conditions` / `AnyState Transitions` / `BlendTree` 再帰 / `State` の有効な `*ParameterActive` / `VRCAvatarParameterDriver`（`Copy` 元 `sourceParam` 含む）を走査します（`AnimatorOverrideController` 対応）。
