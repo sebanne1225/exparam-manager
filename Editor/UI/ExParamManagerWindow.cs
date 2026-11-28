@@ -1214,10 +1214,11 @@ namespace Sebanne.ExParamManager.Editor
         }
 
         /// <summary>
-        /// グラフ（色分けバーの区間・グリッドのセル）を押した時の動き（両タブ共通）。
-        /// 左クリック = 絞り込みだけ（Ping しない）。右クリック = メニュー（「Hierarchy で場所を見る」で Ping）。
+        /// グラフ（色分けバーの区間・グリッドのセル）を押した時の動き。
+        /// 一覧タブの左クリック = 絞り込み＋Hierarchy で Ping（今のまま・宣伝動画で使う）。
+        /// ホイールタブの左クリック = 絞り込みだけ（Ping しない）。右クリック = 両タブ共通のメニュー。
         /// </summary>
-        private void HandlePrefabGroupClick(PrefabGroupClickKind kind, string groupKey, UnityEngine.Object rootObject)
+        private void HandlePrefabGroupClick(PrefabGroupClickKind kind, string groupKey, UnityEngine.Object rootObject, bool wheelMode)
         {
             if (kind == PrefabGroupClickKind.None || string.IsNullOrEmpty(groupKey))
             {
@@ -1230,7 +1231,13 @@ namespace Sebanne.ExParamManager.Editor
                 return;
             }
 
-            string next = _selectedPrefabGroupKey != groupKey ? groupKey : string.Empty;
+            bool selecting = _selectedPrefabGroupKey != groupKey;
+            if (!wheelMode && selecting && rootObject != null)
+            {
+                EditorGUIUtility.PingObject(rootObject);
+            }
+
+            string next = selecting ? groupKey : string.Empty;
             QueueUiAction(() => SetPrefabGroupFilter(next));
         }
 
@@ -1304,7 +1311,7 @@ namespace Sebanne.ExParamManager.Editor
 
             string barHint = wheelMode
                 ? "クリックでホイールをこの衣装で絞り込み（再クリックで解除）／右クリックで Hierarchy 表示など"
-                : "クリックで一覧をこの衣装で絞り込み（再クリックで解除）／右クリックで Hierarchy 表示など";
+                : "クリックで絞り込み＆Hierarchy 表示（再クリックで解除）／右クリックでメニュー";
             PrefabGroupClickKind barClick = BitBarDrawer.DrawPrefabGroupRatioBar(
                 ordered,
                 _scanResult.TotalSyncedBits,
@@ -1312,7 +1319,7 @@ namespace Sebanne.ExParamManager.Editor
                 barHint,
                 out string clickedKey,
                 out UnityEngine.Object clickedRoot);
-            HandlePrefabGroupClick(barClick, clickedKey, clickedRoot);
+            HandlePrefabGroupClick(barClick, clickedKey, clickedRoot, wheelMode);
 
             if (_showPrefabGroups)
             {
@@ -1389,7 +1396,7 @@ namespace Sebanne.ExParamManager.Editor
             float pctUsed = g.TotalSyncedBits * 100f / totalBits;
             string clickHint = wheelMode
                 ? "クリックでホイールをこの衣装で絞り込み（再クリックで解除）\n右クリックで Hierarchy 表示など"
-                : "クリックで一覧をこの衣装で絞り込み（再クリックで解除）\n右クリックで Hierarchy 表示など";
+                : "クリックで絞り込み＆Hierarchy で場所を表示（再クリックで解除）\n右クリックでメニュー";
             string tip = $"{g.DisplayName}\n{g.TotalSyncedBits} bit（使用分の {pctUsed:0.0}% / {g.SyncedParameterCount} 個の同期パラメータ）\n{clickHint}";
 
             Rect cellRect = GUILayoutUtility.GetRect(cellWidth, cellHeight, GUILayout.Width(cellWidth), GUILayout.Height(cellHeight));
@@ -1414,11 +1421,11 @@ namespace Sebanne.ExParamManager.Editor
             if (BitBarDrawer.IsContextClickIn(cellRect))
             {
                 Event.current.Use();
-                HandlePrefabGroupClick(PrefabGroupClickKind.Context, g.GroupKey, g.RootObject);
+                HandlePrefabGroupClick(PrefabGroupClickKind.Context, g.GroupKey, g.RootObject, wheelMode);
             }
             else if (GUI.Button(cellRect, new GUIContent(string.Empty, tip), GUIStyle.none))
             {
-                HandlePrefabGroupClick(PrefabGroupClickKind.Left, g.GroupKey, g.RootObject);
+                HandlePrefabGroupClick(PrefabGroupClickKind.Left, g.GroupKey, g.RootObject, wheelMode);
             }
 
             const float bitColW = 36f;
