@@ -46,6 +46,13 @@ namespace Sebanne.ExParamManager.Editor
         }
     }
 
+    public enum PrefabGroupClickKind
+    {
+        None = 0,
+        Left = 1,
+        Context = 2,
+    }
+
     public static class BitBarDrawer
     {
         public static BitProjection CalculateProjection(
@@ -190,10 +197,16 @@ namespace Sebanne.ExParamManager.Editor
             return GroupPalette[idx];
         }
 
-        public static bool DrawPrefabGroupRatioBar(
+        /// <summary>
+        /// 衣装・Prefab 別の色分けバーを描く。左クリックは <see cref="PrefabGroupClickKind.Left"/>、
+        /// 右クリックは <see cref="PrefabGroupClickKind.Context"/> を返す（どちらでも押された区間のキーと Root を返す）。
+        /// <paramref name="clickHint"/> はツールチップ末尾の操作説明（タブごとに違う）。
+        /// </summary>
+        public static PrefabGroupClickKind DrawPrefabGroupRatioBar(
             IReadOnlyList<PrefabBitGroup> orderedGroups,
             int totalSyncedBits,
             string selectedGroupKey,
+            string clickHint,
             out string clickedGroupKey,
             out UnityEngine.Object clickedRootObject)
         {
@@ -205,7 +218,7 @@ namespace Sebanne.ExParamManager.Editor
 
             if (orderedGroups == null || orderedGroups.Count == 0 || totalSyncedBits <= 0)
             {
-                return false;
+                return PrefabGroupClickKind.None;
             }
 
             int maxCost = VRCExpressionParameters.MAX_PARAMETER_COST;
@@ -223,7 +236,7 @@ namespace Sebanne.ExParamManager.Editor
             };
 
             bool hasSelection = !string.IsNullOrEmpty(selectedGroupKey);
-            bool clicked = false;
+            PrefabGroupClickKind clicked = PrefabGroupClickKind.None;
             float cursorX = innerX;
 
             for (int i = 0; i < orderedGroups.Count; i++)
@@ -273,10 +286,17 @@ namespace Sebanne.ExParamManager.Editor
 
                 float pctUsed = totalSyncedBits > 0 ? (g.TotalSyncedBits * 100f / totalSyncedBits) : 0f;
                 float pctMax = g.TotalSyncedBits * 100f / maxCost;
-                string tip = $"{g.DisplayName}\n{g.TotalSyncedBits} bit（使用分の {pctUsed:0.0}% / {maxCost} bit 枠の {pctMax:0.0}%）\nクリックで絞り込み＆Hierarchy 表示";
-                if (GUI.Button(segRect, new GUIContent(string.Empty, tip), GUIStyle.none))
+                string tip = $"{g.DisplayName}\n{g.TotalSyncedBits} bit（使用分の {pctUsed:0.0}% / {maxCost} bit 枠の {pctMax:0.0}%）\n{clickHint}";
+                if (IsContextClickIn(segRect))
                 {
-                    clicked = true;
+                    clicked = PrefabGroupClickKind.Context;
+                    clickedGroupKey = g.GroupKey;
+                    clickedRootObject = g.RootObject;
+                    Event.current.Use();
+                }
+                else if (GUI.Button(segRect, new GUIContent(string.Empty, tip), GUIStyle.none))
+                {
+                    clicked = PrefabGroupClickKind.Left;
                     clickedGroupKey = g.GroupKey;
                     clickedRootObject = g.RootObject;
                 }
@@ -292,6 +312,22 @@ namespace Sebanne.ExParamManager.Editor
             }
 
             return clicked;
+        }
+
+        /// <summary>
+        /// 右クリック（ContextClick か右ボタンの MouseDown）が <paramref name="r"/> の中で起きたか。
+        /// 左クリック用の GUI.Button より先に見て、右クリックで左クリックの動きが走らないようにする。
+        /// </summary>
+        public static bool IsContextClickIn(Rect r)
+        {
+            Event evt = Event.current;
+            if (evt == null || !r.Contains(evt.mousePosition))
+            {
+                return false;
+            }
+
+            return evt.type == EventType.ContextClick
+                || (evt.type == EventType.MouseDown && evt.button == 1);
         }
 
         private static void DrawRectOutline(Rect r, Color color)

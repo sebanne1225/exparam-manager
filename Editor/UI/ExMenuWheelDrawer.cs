@@ -12,6 +12,12 @@ namespace Sebanne.ExParamManager.Editor
         public int PageIndex;
         public string SelectedItemId = string.Empty;
         public int HoveredSlotIndex = -1; // -2 = center hub, -1 = none, >=0 = slice index
+
+        /// <summary>ホイールの複数選択（キー = メニュー項目 ID）。Multi の時だけ選んだスライスを光らせる。</summary>
+        public readonly ParameterSelectionModel Selection = new ParameterSelectionModel();
+
+        /// <summary>衣装・ギミックで絞り込み中のパラメータ名（null = 絞り込みなし）。重ならないスライスは暗くする。</summary>
+        public HashSet<string> FilterParamNames;
     }
 
     public sealed class ExMenuWheelCallbacks
@@ -25,6 +31,12 @@ namespace Sebanne.ExParamManager.Editor
         public Action<ParameterSnapshot, ParameterAction> OnApplyParameterAction;
         public Action<UnityEngine.Object> OnPingTarget;
         public Action OnSwitchToUnlinkedList;
+
+        /// <summary>
+        /// Ctrl（Mac は Cmd）/ Shift 付きの左クリック。引数 = 押した項目・今見えているページのスライス順（項目 ID）・Ctrl・Shift。
+        /// サブメニューのスライスでも開かずにここへ来る（配下全部を選択に足す）。
+        /// </summary>
+        public Action<ExMenuItemEntry, IReadOnlyList<string>, bool, bool> OnMultiSelectClick;
     }
 
     /// <summary>
@@ -35,6 +47,21 @@ namespace Sebanne.ExParamManager.Editor
         private const int ArcSegmentsPerSlice = 10;
         private const int FullCircleSegments = 64;
         private const int MaxFitTextCacheEntries = 512;
+        private const float DimmedContentAlpha = 0.32f;
+
+        /// <summary>衣装・ギミックで絞り込み中に、そのパラメータと 1 つも重ならないスライスか（戻る・More 枠は暗くしない）。</summary>
+        private static bool IsSliceDimmed(ExMenuItemEntry entry, ExMenuWheelState state)
+        {
+            return entry != null
+                && state != null
+                && state.FilterParamNames != null
+                && !SelectionBatchRules.ItemTouchesAny(entry, state.FilterParamNames);
+        }
+
+        private static Color DimSliceColor(Color c)
+        {
+            return new Color(c.r * 0.38f, c.g * 0.38f, c.b * 0.42f, c.a * 0.6f);
+        }
 
         private readonly struct PendingGlyphOverlay
         {
@@ -42,17 +69,20 @@ namespace Sebanne.ExParamManager.Editor
             public readonly Vector2 Center;
             public readonly float Size;
             public readonly bool IsCornerBadge;
+            public readonly float Alpha;
 
             public PendingGlyphOverlay(
                 VRCExpressionsMenu.Control.ControlType controlType,
                 Vector2 center,
                 float size,
-                bool isCornerBadge)
+                bool isCornerBadge,
+                float alpha = 1f)
             {
                 ControlType = controlType;
                 Center = center;
                 Size = size;
                 IsCornerBadge = isCornerBadge;
+                Alpha = alpha;
             }
         }
 
@@ -481,7 +511,7 @@ namespace Sebanne.ExParamManager.Editor
             Handles.BeginGUI();
             try
             {
-                int selectedSliceIndex = -1;
+                var selectedSliceIndices = new List<int>(2);
 
                 for (int i = 0; i < slotCount; i++)
                 {
@@ -493,22 +523,30 @@ namespace Sebanne.ExParamManager.Editor
                     int itemLocalIndex = i - itemSlotOffset;
                     bool isItemSlot = itemLocalIndex >= 0 && itemLocalIndex < itemCount;
                     ExMenuItemEntry entry = isItemSlot ? currentNode.Items[startIndex + itemLocalIndex] : null;
-                    bool isSelected = entry != null && string.Equals(entry.ItemId, state.SelectedItemId, StringComparison.Ordinal);
+                    bool isSelected = entry != null
+                        && (string.Equals(entry.ItemId, state.SelectedItemId, StringComparison.Ordinal)
+                            || state.Selection.IsMultiSelected(entry.ItemId));
                     if (isSelected)
                     {
-                        selectedSliceIndex = i;
+                        selectedSliceIndices.Add(i);
                     }
 
+                    bool isDimmed = IsSliceDimmed(entry, state);
                     Color fillColor = ResolveSliceColor(entry, isBackSlot, isMoreSlot, hoveredSlot == i, comp, paramLookup, out bool isPaused, out bool isHiddenOnBuild);
+                    if (isDimmed)
+                    {
+                        fillColor = DimSliceColor(fillColor);
+                    }
                     DrawAnnularSlice(center, innerR, outerR, aStart, aEnd, fillColor);
 
+                    float borderAlpha = isDimmed ? DimmedContentAlpha : 1f;
                     if (isPaused)
                     {
-                        DrawSliceArcBorder(center, outerR - 2.5f, aStart + 1.5f, aEnd - 1.5f, new Color(0.95f, 0.78f, 0.28f, 0.95f), 2f);
+                        DrawSliceArcBorder(center, outerR - 2.5f, aStart + 1.5f, aEnd - 1.5f, new Color(0.95f, 0.78f, 0.28f, 0.95f * borderAlpha), 2f);
                     }
                     else if (isHiddenOnBuild)
                     {
-                        DrawSliceArcBorder(center, outerR - 2.5f, aStart + 1.5f, aEnd - 1.5f, new Color(0.92f, 0.36f, 0.36f, 0.85f), 1.5f);
+                        DrawSliceArcBorder(center, outerR - 2.5f, aStart + 1.5f, aEnd - 1.5f, new Color(0.92f, 0.36f, 0.36f, 0.85f * borderAlpha), 1.5f);
                     }
                 }
 
@@ -530,10 +568,10 @@ namespace Sebanne.ExParamManager.Editor
                     DrawSliceArcBorder(center, outerR, hStart, hEnd, new Color(0.40f, 0.92f, 1f, 0.95f), 3f);
                 }
 
-                // 選択スライスの発光オーバーレイ＆強調枠を最前面に描く
-                if (selectedSliceIndex >= 0)
+                // 選択スライス（1 つ選択・複数選択とも）の発光オーバーレイ＆強調枠を最前面に描く
+                for (int s = 0; s < selectedSliceIndices.Count; s++)
                 {
-                    float sStart = firstStartDeg + selectedSliceIndex * stepDeg;
+                    float sStart = firstStartDeg + selectedSliceIndices[s] * stepDeg;
                     float sEnd = sStart + stepDeg;
                     DrawAnnularSlice(center, innerR, outerR, sStart, sEnd, new Color(0.32f, 0.82f, 1f, 0.14f));
                     Color selColor = new Color(0.50f, 0.95f, 1f, 1f);
@@ -547,12 +585,13 @@ namespace Sebanne.ExParamManager.Editor
                 }
 
                 // SubMenu スライスの外弧内側中央へシアン系外向きシェブロン矢印を描画
-                Handles.color = new Color(0.45f, 0.92f, 1f, 0.95f);
                 for (int i = 0; i < itemCount; i++)
                 {
                     ExMenuItemEntry entry = currentNode.Items[startIndex + i];
                     if (entry != null && entry.IsSubMenu)
                     {
+                        float chevronAlpha = IsSliceDimmed(entry, state) ? DimmedContentAlpha : 1f;
+                        Handles.color = new Color(0.45f, 0.92f, 1f, 0.95f * chevronAlpha);
                         int slotIdx = itemSlotOffset + i;
                         float centerRad = (firstStartDeg + (slotIdx + 0.5f) * stepDeg) * Mathf.Deg2Rad;
                         Vector2 dir = new Vector2(Mathf.Cos(centerRad), Mathf.Sin(centerRad));
@@ -611,7 +650,20 @@ namespace Sebanne.ExParamManager.Editor
                 ExMenuItemEntry entry = currentNode.Items[startIndex + i];
                 float centerRad = (firstStartDeg + (slotIdx + 0.5f) * stepDeg) * Mathf.Deg2Rad;
                 Vector2 slotCenter = center + new Vector2(Mathf.Cos(centerRad), Mathf.Sin(centerRad)) * midR;
-                DrawSliceContent(entry, slotCenter, slotW, ringThickness, iconSize, comp, paramLookup, glyphOverlays);
+                bool isDimmed = IsSliceDimmed(entry, state);
+                Color prevGuiColor = GUI.color;
+                if (isDimmed)
+                {
+                    GUI.color = new Color(prevGuiColor.r, prevGuiColor.g, prevGuiColor.b, prevGuiColor.a * DimmedContentAlpha);
+                }
+                try
+                {
+                    DrawSliceContent(entry, slotCenter, slotW, ringThickness, iconSize, comp, paramLookup, glyphOverlays, isDimmed ? DimmedContentAlpha : 1f);
+                }
+                finally
+                {
+                    GUI.color = prevGuiColor;
+                }
             }
 
             if (hasMoreSlot)
@@ -656,7 +708,8 @@ namespace Sebanne.ExParamManager.Editor
             float iconSize,
             ExParamManagerComponent comp,
             Dictionary<string, ParameterSnapshot> paramLookup,
-            List<PendingGlyphOverlay> glyphOverlays)
+            List<PendingGlyphOverlay> glyphOverlays,
+            float contentAlpha)
         {
             float maxBlockH = Mathf.Max(36f, ringThickness * 0.88f);
             bool twoLineMode = ringThickness >= 64f;
@@ -692,7 +745,8 @@ namespace Sebanne.ExParamManager.Editor
                     controlType,
                     new Vector2(iconRect.xMax - 1f, iconRect.yMax - 1f),
                     Mathf.Clamp(iconSize * 0.48f, 11f, 14f),
-                    isCornerBadge: true));
+                    isCornerBadge: true,
+                    alpha: contentAlpha));
             }
             else
             {
@@ -700,7 +754,8 @@ namespace Sebanne.ExParamManager.Editor
                     controlType,
                     new Vector2(slotCenter.x, yCursor + iconH * 0.5f),
                     Mathf.Clamp(iconH * 0.86f, 13f, 20f),
-                    isCornerBadge: false));
+                    isCornerBadge: false,
+                    alpha: contentAlpha));
             }
             yCursor += iconH + gap;
 
@@ -826,7 +881,14 @@ namespace Sebanne.ExParamManager.Editor
             else
             {
                 ExMenuItemEntry selected = FindSelectedItemInNode(currentNode, state.SelectedItemId);
-                if (selected != null)
+                if (state.Selection.Mode == ParameterSelectionMode.Multi)
+                {
+                    leftText = $"複数選択中: {state.Selection.Count} 項目";
+                    rightText = "Esc / 中央クリックで解除";
+                    tooltip = $"{ActionKeyName}+クリックで足す・外す / Shift+クリックで範囲。右パネルでまとめて操作できます。";
+                    isFocused = true;
+                }
+                else if (selected != null)
                 {
                     string kindJa = GetShortTypeTag(selected);
                     string bitText = BuildItemBitText(selected, comp, paramLookup, out _);
@@ -860,7 +922,17 @@ namespace Sebanne.ExParamManager.Editor
                 GUILayout.Label(new GUIContent(leftText, tooltip), _focusTitleStyle, GUILayout.ExpandWidth(true), GUILayout.Height(18f));
                 GUILayout.Label(new GUIContent(rightText, tooltip), _focusSubStyle, GUILayout.ExpandWidth(false), GUILayout.Height(18f));
             }
+
+            // 複数選択の案内（ホイールの下の案内文）
+            GUILayout.Label(
+                new GUIContent($"{ActionKeyName}+クリックで複数選択 / Shift+クリックで範囲", $"サブメニューを {ActionKeyName}+クリックすると、開かずに配下全部を選択に足します。Esc か中央クリックで解除。"),
+                _slimInfoStyle,
+                GUILayout.ExpandWidth(true),
+                GUILayout.Height(15f));
         }
+
+        /// <summary>複数選択の修飾キーの名前（Windows = Ctrl / Mac = Cmd。EditorGUI.actionKey と同じ）。</summary>
+        public static string ActionKeyName => Application.platform == RuntimePlatform.OSXEditor ? "Cmd" : "Ctrl";
 
         private void DrawFooterBar(
             AvatarScanResult scan,
@@ -959,7 +1031,14 @@ namespace Sebanne.ExParamManager.Editor
                 if (itemLocalIdx >= 0 && itemLocalIdx < itemCount)
                 {
                     ExMenuItemEntry clicked = currentNode.Items[startIndex + itemLocalIdx];
-                    if (clicked.IsSubMenu && clicked.SubMenuNode != null)
+                    bool actionKey = EditorGUI.actionKey; // Windows = Ctrl / Mac = Cmd
+                    bool shift = evt.shift;
+                    if ((actionKey || shift) && callbacks?.OnMultiSelectClick != null)
+                    {
+                        // 複数選択: サブメニューも開かずに選択へ足す（配下全部が対象）
+                        callbacks.OnMultiSelectClick(clicked, BuildPageItemOrder(currentNode, startIndex, itemCount), actionKey, shift);
+                    }
+                    else if (clicked.IsSubMenu && clicked.SubMenuNode != null)
                     {
                         callbacks?.OnNavigateToNode?.Invoke(clicked.SubMenuNode);
                     }
@@ -1004,6 +1083,21 @@ namespace Sebanne.ExParamManager.Editor
                     evt.Use();
                 }
             }
+        }
+
+        /// <summary>今見えているページのスライス順（項目 ID・戻る / More 枠は含まない）。Shift 範囲選択の並び。</summary>
+        private static List<string> BuildPageItemOrder(ExMenuNode currentNode, int startIndex, int itemCount)
+        {
+            var order = new List<string>(itemCount);
+            for (int i = 0; i < itemCount; i++)
+            {
+                int idx = startIndex + i;
+                if (idx >= 0 && idx < currentNode.Items.Count)
+                {
+                    order.Add(currentNode.Items[idx].ItemId);
+                }
+            }
+            return order;
         }
 
         private static void ShowItemContextMenu(
@@ -1411,7 +1505,7 @@ namespace Sebanne.ExParamManager.Editor
 
             if (hoveredSlot == -2)
             {
-                return $"{currentNode.Title}\nクリックで項目選択を解除（右パネルに配下一覧を表示）";
+                return $"{currentNode.Title}\nクリックで選択を解除（右パネルに表示中すべてを表示）";
             }
 
             if (hasBackSlot && hoveredSlot == 0)
@@ -1436,7 +1530,10 @@ namespace Sebanne.ExParamManager.Editor
                     : "パラメータなし (0 bit)";
                 string bitLine = BuildItemBitText(entry, comp, paramLookup, out _);
                 string hint = entry.IsSubMenu ? "左クリックでサブメニューを開く / 右クリックでメニュー" : "左クリックで詳細・削減操作 / 右クリックで即切替";
-                return $"{entry.DisplayName} [{kindJa}]\n{paramLine} ({bitLine})\n{hint}";
+                string multiHint = entry.IsSubMenu
+                    ? $"{ActionKeyName}+クリックで開かずに配下全部を選択 / Shift+クリックで範囲"
+                    : $"{ActionKeyName}+クリックで複数選択 / Shift+クリックで範囲";
+                return $"{entry.DisplayName} [{kindJa}]\n{paramLine} ({bitLine})\n{hint}\n{multiHint}";
             }
 
             return string.Empty;
@@ -1459,14 +1556,15 @@ namespace Sebanne.ExParamManager.Editor
         private static void DrawControlTypeBadgeOrGlyph(PendingGlyphOverlay overlay)
         {
             Color glyphColor = ResolveControlTypeColor(overlay.ControlType);
+            glyphColor.a *= overlay.Alpha;
             Vector2 c = overlay.Center;
 
             if (overlay.IsCornerBadge)
             {
                 float badgeRadius = overlay.Size * 0.54f;
-                Handles.color = new Color(0.06f, 0.09f, 0.14f, 0.96f);
+                Handles.color = new Color(0.06f, 0.09f, 0.14f, 0.96f * overlay.Alpha);
                 Handles.DrawSolidDisc(c, Vector3.forward, badgeRadius);
-                DrawFullCircleBorder(c, badgeRadius, new Color(glyphColor.r, glyphColor.g, glyphColor.b, 0.88f), 1.3f);
+                DrawFullCircleBorder(c, badgeRadius, new Color(glyphColor.r, glyphColor.g, glyphColor.b, 0.88f * overlay.Alpha), 1.3f);
             }
 
             float s = overlay.IsCornerBadge ? overlay.Size * 0.34f : overlay.Size * 0.42f;
