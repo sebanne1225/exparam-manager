@@ -5,11 +5,12 @@ VRChat アバターの Expression Parameters を可視化・逆引きし、削�
 ## Overview (EN)
 
 ExParam Manager is a non-destructive NDMF tool for VRChat avatars (`com.sebanne.exparam-manager`).
-It visualizes Expression Parameters consumption against the 256-bit limit, traces parameter references across Menus, Animators, Parameter Drivers, PhysBones, Contacts, and Modular Avatar components, and non-destructively applies `Remove`, `MakeLocal`, or experimental `ResizeBitWidth` (2–8 bit on SDK 3.10.6+) during avatar build without modifying original assets.
+It visualizes Expression Parameters consumption against the 256-bit limit with a color-coded per-Prefab breakdown and an Action Menu-style ExMenu Wheel view, traces parameter references across Menus, Animators, Parameter Drivers, PhysBones, Contacts, and Modular Avatar components, and non-destructively applies `Remove`, `MakeLocal`, or experimental `ResizeBitWidth` (2–8 bit on SDK 3.10.6+) during avatar build without modifying original assets.
 
 ## 主な機能（何ができるか）
 
-- **合計 bit バー ＋ Prefab 別 色分け割合バー／等幅グリッド**: 256 bit 上限に対する変更前→変更後の消費 bit をプレビューし、色分け割合バーと等幅グリッド（`Hierarchy順` / `消費bit順` 切替・クリックで絞り込み＆Hierarchy 表示）で消費内訳を把握できます。
+- **合計 bit バー ＋ Prefab 別 色分け割合バー／等幅グリッド**: 256 bit 上限に対する変更前→変更後の消費 bit をプレビューし、色分け割合バーと等幅グリッド（既定 `消費bit順`／`Hierarchy順` 切替・クリックで絞り込み）で重い衣装・ギミックの内訳を一目で把握できます。
+- **ExMenu ホイール（Action Menu 風円メニュー）＆複数選択まとめて操作**: VRChat の Action Menu と同じ感覚でメニュー階層を辿りながら各項目・サブメニューの消費 bit を確認でき、右クリック即操作や `Ctrl+クリック` / `Shift+クリック` 複数選択からの「まとめて削除」「まとめて自分だけ」「まとめてそのまま」に対応します。
 - **パラメータ逆引き（4 面スキャン）**:
   - **メニュー**: Extract Menu 済みの `MA Menu Group` / `MA Menu Item` は対象 GameObject 参照、未実行の場合は `VRCExpressionsMenu` アセット参照を表示します。
   - **Animator（5 か所）**: `Transition Conditions` / `AnyState Transitions` / `BlendTree` 再帰 / `State` の有効な `*ParameterActive` / `VRCAvatarParameterDriver`（`Copy` 元 `sourceParam` 含む）を走査します（`AnimatorOverrideController` 対応）。
@@ -33,7 +34,23 @@ It visualizes Expression Parameters consumption against the 256-bit limit, trace
 
 ## スクリーンショット
 
-※ 準備中（`Documentation~/images/` に追加予定）
+### ExMenu ホイール＋複数選択・まとめて削減
+
+Action Menu 風の円メニューから消費 bit を確認し、右クリックや複数選択でまとめて削除・自分だけ化を指定できます。
+
+![ExMenu ホイールと複数選択・まとめて削減](Documentation~/images/01_exmenu_wheel.png)
+
+### Prefab 別グラフ（消費bit順）と絞り込み
+
+衣装・ギミック別の消費 bit を色分け割合バーとグリッドで確認でき、クリックで対象 Prefab のパラメータだけに絞り込めます。
+
+![Prefab 別グラフによる絞り込み](Documentation~/images/02_prefab_filter.png)
+
+### パラメーター一覧・適用前後プレビュー・4 面逆引き
+
+パラメーター一覧では保護注意・推奨候補を一覧でき、詳細パネルの「どこで使われているか」から Animator・ParameterDriver・メニュー等の参照元へ直接ジャンプできます。
+
+![パラメーター一覧と逆引き詳細](Documentation~/images/03_list_and_references.png)
 
 ## 対応環境
 
@@ -66,10 +83,10 @@ It visualizes Expression Parameters consumption against the 256-bit limit, trace
 ## 使い方
 
 1. メニューバー `Tools/Sebanne/ExParam Manager`（またはアバタールートの `Add Component` → `ExParam Manager/ExParam Manager`）からウィンドウを開き、閲覧モードの場合は「ExParam Manager を追加して編集を始める」を押します。
-2. まずは上部の同期 bit バーと「Prefab 別」の色分け割合バー（`Hierarchy順` / `消費bit順` 切替可）で、どの衣装・ギミックが何 bit 使っているかを把握します。
-3. **初見・安全確認の進め方**:
-   - クイックタブ **`減らせそう`**（および **`未使用かも`**）を開き、一覧から候補を選びます。
-   - 詳細パネルの「パラメーターを見る」「メニューを見る」「どこで使われているか」や保護注意理由を確認し、用途・他人への見え方（`[？ 方法の違い]` で確認可）に納得できたものだけ操作を選びます。
+2. まずは上部の同期 bit バーと「Prefab 別」の色分け割合バー（既定 `消費bit順`／`Hierarchy順` 切替可）で、どの衣装・ギミックが何 bit 使っているかを把握します。
+3. **ExMenu ホイール / パラメーター一覧から削減対象を選ぶ**:
+   - **ExMenu ホイール**: 普段 VRChat で開く円メニューのまま階層を辿り、使わない項目を右クリック即操作、または `Ctrl+クリック` / `Shift+クリック` で複数選択して「まとめて削除」「まとめて自分だけ」を指定できます。
+   - **パラメーター一覧・クイックタブ**: **`減らせそう`** や **`未使用かも`** タブから候補を確認し、詳細パネルの「パラメーターを見る」「メニューを見る」「どこで使われているか」や保護注意理由を確認した上で納得できたものだけ操作を選びます（`[？ 方法の違い]` で操作ごとの違いを確認できます）。
    - **判断に迷う項目や影響が不明な項目は `そのまま` にしておくのが安全**です。
    - ※ `VRChat SDK 3.10.5` 以下の環境では **`bit縮小`** は利用できないため、削減は **`削除 (0b)`** または **`自分だけ (0b)`** から選びます。
 4. ウィンドウ幅を狭めると左右 2 ペインから上下 2 段（上: 一覧 / 下: 詳細）へ自動で切り替わるため、Inspector 横など狭い場所でもそのまま操作できます。

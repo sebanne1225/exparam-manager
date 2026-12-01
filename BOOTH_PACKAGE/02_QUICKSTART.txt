@@ -2,12 +2,13 @@ ExParam Manager
 クイックスタート
 
 最短手順:
-1. アバター（アバタールート推奨）の Inspector で Add Component から
-   ExParam Manager/ExParam Manager を追加します
-   （Tools/Sebanne/ExParam Manager を開いて「ルートに追加」からも追加できます）
-2. Inspector の「ExParam Manager ウィンドウを開く」から管理ウィンドウを開きます
-3. 合計 bit バー・Prefab 別集計・逆引き参照（メニュー / Animator / Driver / PhysBone 等）を確認します
-4. 各パラメータの操作（Keep / Remove / MakeLocal / ResizeBitWidth）を設定します
+1. メニューバー Tools/Sebanne/ExParam Manager からウィンドウを開きます
+   （アバタールートの Add Component -> ExParam Manager/ExParam Manager からも追加できます）
+2. 閲覧モードの場合は「ExParam Manager を追加して編集を始める」を押します
+3. 上部の同期 bit バーと「Prefab 別」色分けグラフ（既定: 消費bit順）で重い衣装・ギミックを確認します
+4. 「ExMenu ホイール」または「パラメーター一覧」から使わない項目を選び、
+   操作（そのまま / 削除 (0b) / 自分だけ (0b) / bit縮小 (実験)）を指定します
+   ※ ホイールでは右クリック即操作や Ctrl+クリック複数選択でまとめて操作できます
 5. 通常通りアバターをビルド／アップロードすると、NDMF が非破壊で適用し、
    NDMF Build Console に結果サマリを出力します
 

@@ -24,7 +24,8 @@
 
 ## 公開スコープの要約
 
-- VRChat アバターの Expression Parameters 可視化・Prefab 別 bit 集計
+- VRChat アバターの Expression Parameters 可視化・Prefab 別色分け bit 集計（既定 `消費bit順`／`Hierarchy順` 切替）
+- Action Menu 風の ExMenu ホイールビュー（右クリック即操作・複数選択まとめて削減）とパラメーター一覧ビュー
 - メニュー（Extract Menu 済み GameObject 直接ジャンプ / 未実行アセット両対応）・Animator 5 か所・Driver・PhysBone・Contact・MA Reactive 逆引き
 - NDMF 非破壊 2 パス方式による削除（`defaultValue` 書き戻し＋メニュー項目非表示）・非同期化・可変 bit 幅縮小（実験的機能ラベル付き）
 - VRChat SDK `3.10.5` 以下と `3.10.6` 以降の両対応、NDMF `>= 1.5.4` 対応、Modular Avatar `>= 1.11.2` 任意分離
