@@ -20,7 +20,8 @@
 - 参考 listing page (`VCC` 追加先ではない): `https://sebanne1225.github.io/sebanne-listing/`
 - VCC に追加する URL: `https://sebanne1225.github.io/sebanne-listing/index.json`
 - listing 側に追加する `githubRepos`: `sebanne1225/exparam-manager`
-- BOOTH 販売名: TBD
+- BOOTH 販売名: `ExParam Manager VRChat アバターのパラメータ(256bit)を可視化・非破壊で削減できるツール`
+- BOOTH URL: `https://sebanne.booth.pm/items/9271639`
 
 ## 公開スコープの要約
 

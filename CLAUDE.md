@@ -4,9 +4,13 @@ VRChat アバターの 256 bit 同期パラメータ（`VRCExpressionParameters`
 
 ## Current State
 
-- **T0〜T7 完了（v0.1.0 実装・ドキュメント整備・Public 公開版）**: 4 `.asmdef` 分離・Runtime・解析/逆引きコア・安全提案・NDMF 2 パスビルド・Inspector/EditorWindow UI・EditMode テスト・README/CHANGELOG/BOOTH_PACKAGE 整備まで完了。
-- **検証状態**: 3 環境（SDK 3.10.6 / NDMF 1.15.1、SDK 3.10.5 / NDMF 1.14.8、SDK 3.7.1 / NDMF 1.5.4 / MA 1.10.3）で EditMode テスト全 PASS 確認済み。
-- **公開状態**: GitHub Public リポジトリ（`https://github.com/sebanne1225/exparam-manager`）公開済み。
+- **v0.1.0 リリース・BOOTH 公開完了（2026-12-01）**: 4 `.asmdef` 分離・Runtime・解析/逆引きコア・安全提案・NDMF 2 パスビルド・Inspector/EditorWindow UI（ExMenu ホイール・Prefab 別色分けグラフ〔既定 `消費bit順`〕・複数選択まとめて操作）・UI スクショ 3 枚・README/CHANGELOG/BOOTH_PACKAGE 整備まで完了。
+- **検証状態**: EditMode テスト **59 / 59 PASS**（3 環境互換検証済み）、`public-release-sync-check` 指摘 0 件、Chiffon での VCC 実機導入・動作確認済み。
+- **公開状態**:
+  - GitHub Public リポジトリ: `https://github.com/sebanne1225/exparam-manager`
+  - GitHub Release `0.1.0`: `https://github.com/sebanne1225/exparam-manager/releases/tag/0.1.0`
+  - VPM listing（`sebanne-listing` 登録＆Pages 反映済み）: `https://sebanne1225.github.io/sebanne-listing/index.json`
+  - BOOTH 商品ページ: `https://sebanne.booth.pm/items/9271639`
 
 ## Current Blocker
 
@@ -14,9 +18,12 @@ VRChat アバターの 256 bit 同期パラメータ（`VRCExpressionParameters`
 
 ## Tasks
 
-- v0.1.0 GitHub Release タグ作成・`sebanne-listing` への登録
-- Unity Editor 実画面での GUI 目視確認・スクリーンショット追加
-- v1.1 候補: MA `internalParameter` の変更操作対応、VRChat 2 クライアント間での可変 `bitWidth` 同期実機確認
+- v0.1.1 / v1.1 候補:
+  - AAO が NDMF コンソールで `ExParamManagerComponent` を「未知のコンポーネント」と警告する件の相性対応検討
+  - 削除指定後の Prefab 別グラフ表示の改善要否検討
+  - MA `internalParameter` の変更操作対応
+  - VRChat 2 クライアント間での可変 `bitWidth` 同期実機確認
+  - VRCFury 込み ExMenu 対応（手動ビルドスナップショット方式）
 
 ## Rules
 
@@ -36,9 +43,8 @@ VRChat アバターの 256 bit 同期パラメータ（`VRCExpressionParameters`
 
 ## 次回再開用の要点
 
-1. v0.1.0 の GitHub Release 公開（タグ `0.1.0`）と `sebanne-listing` 登録を進める。
-2. Unity Editor 上での実画面目視確認・スクリーンショット撮影（`Documentation~/images/`）を行う。
-3. v1.1 以降は `internalParameter` の変更操作解禁と VRChat 2 クライアント間 `ResizeBitWidth` 実機確認を検討する。
+1. BOOTH 公開・X 告知後のユーザーフィードバックを確認し、不具合や要望があれば `0.1.1` パッチを切る。
+2. v0.1.1 / v1.1 候補（AAO 相性警告、削除後グラフ表示改善、`internalParameter` 変更操作解禁、2 クライアント間 `ResizeBitWidth` 実機確認、VRCFury 込み ExMenu 対応）の優先度を決める。
 
 ## 技術知見（任意）
 
