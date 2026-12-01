@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<title>ExParam Manager - BOOTH Sub 03 Three Steps (1200x1200)</title>
+<style>
+
+  @font-face {
+    font-family: 'ZenMaru';
+    src: url('../assets/fonts/ZenMaruGothic-Bold.ttf') format('truetype');
+    font-weight: 700;
+    font-display: block;
+  }
+  @font-face {
+    font-family: 'ZenMaru';
+    src: url('../assets/fonts/ZenMaruGothic-Black.ttf') format('truetype');
+    font-weight: 900;
+    font-display: block;
+  }
+  @font-face {
+    font-family: 'NotoSansJP';
+    src: url('../assets/fonts/NotoSansJP-VF.ttf') format('truetype');
+    font-weight: 100 900;
+    font-display: block;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    width: 1200px; height: 1200px; overflow: hidden;
+    font-family: 'ZenMaru', 'Zen Maru Gothic', sans-serif;
+    color: #142842;
+    background: #F0FAFF;
+  }
+  .canvas {
+    position: relative;
+    width: 1200px; height: 1200px;
+    padding: 52px 58px 46px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    background: linear-gradient(148deg, #F0FAFF 0%, #E0F5FF 50%, #E4FBF1 100%);
+  }
+  .glow {
+    position: absolute;
+    top: 52%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 980px; height: 980px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(255,255,255,0.78) 0%, rgba(122,224,252,0.22) 56%, transparent 74%);
+    pointer-events: none;
+  }
+  .z2 { position: relative; z-index: 2; }
+  .h1 {
+    margin: 0;
+    font-size: 68px;
+    font-weight: 900;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    color: #142842;
+    text-align: center;
+    text-shadow:
+      0 3px 0 #FFFFFF, 0 -3px 0 #FFFFFF, 3px 0 0 #FFFFFF, -3px 0 0 #FFFFFF,
+      2px 2px 0 #FFFFFF, -2px -2px 0 #FFFFFF, 2px -2px 0 #FFFFFF, -2px 2px 0 #FFFFFF,
+      0 7px 0 #9AE2FA,
+      0 14px 24px rgba(20, 62, 102, 0.12);
+  }
+  .footer {
+    margin: 0;
+    font-size: 36px;
+    font-weight: 900;
+    color: #1E3A5F;
+    text-align: center;
+    letter-spacing: 0.01em;
+  }
+
+  .canvas { padding: 42px 46px 38px; }
+  .h1 { font-size: 64px; }
+  .ui-stage {
+    position: relative;
+    width: 1108px;
+    padding: 12px;
+    border-radius: 24px;
+    background: rgba(255,255,255,0.96);
+    border: 3px solid #96DCF6;
+    box-shadow: 0 16px 36px rgba(18, 56, 94, 0.16);
+  }
+  .ui-stage img {
+    width: 100%;
+    height: auto;
+    display: block;
+    border-radius: 14px;
+  }
+  .overlay-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  .steps {
+    width: 1108px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+  }
+  .step {
+    background: rgba(255,255,255,0.95);
+    border: 3px solid #AEE2F8;
+    border-radius: 24px;
+    padding: 20px 22px 22px;
+    box-shadow: 0 10px 24px rgba(18, 56, 94, 0.10);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .step-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .badge {
+    width: 48px; height: 48px;
+    border-radius: 50%;
+    color: #FFFFFF;
+    font-size: 30px; font-weight: 900;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+    box-shadow: 0 4px 10px rgba(20,40,66,0.22);
+  }
+  .badge.b1 { background: #0284C7; }
+  .badge.b2 { background: #E11D48; }
+  .badge.b3 { background: #16A34A; }
+  .step-title {
+    font-size: 26px; font-weight: 900; color: #142842; line-height: 1.18; white-space: nowrap;
+  }
+  .step-desc {
+    font-size: 22px; font-weight: 700; color: #36506E; line-height: 1.38;
+  }
+  .footer { font-size: 34px; }
+</style>
+</head>
+<body>
+<div class="canvas">
+  <div class="glow"></div>
+  <h1 class="h1 z2">使い方は、たった 3 ステップ</h1>
+
+  <div class="ui-stage z2">
+    <img src="../assets_sub/ui_s4_sel2.png" alt="ExParam Manager 実機ウィンドウ" />
+    <svg class="overlay-svg" viewBox="0 0 1108 564" xmlns="http://www.w3.org/2000/svg">
+      <!-- ① Prefab 別グラフ（バッジは右側の空きスペースに配置し文字と非重複） -->
+      <rect x="15" y="168" width="1078" height="46" rx="8" fill="none" stroke="#0EA5E9" stroke-width="4.5" />
+      <circle cx="430" cy="154" r="21" fill="#0284C7" stroke="#FFFFFF" stroke-width="3.5" />
+      <text x="430" y="155" font-family="ZenMaru, sans-serif" font-size="25" font-weight="900" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central">1</text>
+
+      <!-- ② ExMenu ホイール＆まとめて削除 -->
+      <rect x="138" y="252" width="252" height="248" rx="124" fill="none" stroke="#F43F5E" stroke-width="4.5" stroke-dasharray="10 6" />
+      <rect x="539" y="308" width="546" height="46" rx="8" fill="none" stroke="#F43F5E" stroke-width="4.5" />
+      <path d="M 388 386 Q 465 398 534 334" fill="none" stroke="#F43F5E" stroke-width="4.5" stroke-linecap="round" />
+      <polygon points="538,330 520,332 531,346" fill="#F43F5E" />
+      <circle cx="158" cy="276" r="21" fill="#E11D48" stroke="#FFFFFF" stroke-width="3.5" />
+      <text x="158" y="277" font-family="ZenMaru, sans-serif" font-size="25" font-weight="900" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central">2</text>
+    </svg>
+  </div>
+
+  <div class="steps z2">
+    <div class="step">
+      <div class="step-head">
+        <div class="badge b1">1</div>
+        <div class="step-title">重い原因を見る</div>
+      </div>
+      <div class="step-desc">色分けグラフ（消費bit順）で、重い衣装やギミックをすぐ発見</div>
+    </div>
+    <div class="step">
+      <div class="step-head">
+        <div class="badge b2">2</div>
+        <div class="step-title">選んで削減指定</div>
+      </div>
+      <div class="step-desc">ホイールや一覧から選んで「削除」「自分だけ」「bit縮小」を指定</div>
+    </div>
+    <div class="step">
+      <div class="step-head">
+        <div class="badge b3">3</div>
+        <div class="step-title">普通にアップロード</div>
+      </div>
+      <div class="step-desc">NDMF がビルド時に非破壊で適用。元アセットはそのままで安心</div>
+    </div>
+  </div>
+
+  <p class="footer z2">元データはそのままで、いつでもやり直せる</p>
+</div>
+</body>
+</html>

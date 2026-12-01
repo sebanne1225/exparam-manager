@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<title>ExParam Manager - BOOTH Sub 04 Before After (1200x1200)</title>
+<style>
+
+  @font-face {
+    font-family: 'ZenMaru';
+    src: url('../assets/fonts/ZenMaruGothic-Bold.ttf') format('truetype');
+    font-weight: 700;
+    font-display: block;
+  }
+  @font-face {
+    font-family: 'ZenMaru';
+    src: url('../assets/fonts/ZenMaruGothic-Black.ttf') format('truetype');
+    font-weight: 900;
+    font-display: block;
+  }
+  @font-face {
+    font-family: 'NotoSansJP';
+    src: url('../assets/fonts/NotoSansJP-VF.ttf') format('truetype');
+    font-weight: 100 900;
+    font-display: block;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    width: 1200px; height: 1200px; overflow: hidden;
+    font-family: 'ZenMaru', 'Zen Maru Gothic', sans-serif;
+    color: #142842;
+    background: #F0FAFF;
+  }
+  .canvas {
+    position: relative;
+    width: 1200px; height: 1200px;
+    padding: 52px 58px 46px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    background: linear-gradient(148deg, #F0FAFF 0%, #E0F5FF 50%, #E4FBF1 100%);
+  }
+  .glow {
+    position: absolute;
+    top: 52%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 980px; height: 980px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(255,255,255,0.78) 0%, rgba(122,224,252,0.22) 56%, transparent 74%);
+    pointer-events: none;
+  }
+  .z2 { position: relative; z-index: 2; }
+  .h1 {
+    margin: 0;
+    font-size: 68px;
+    font-weight: 900;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    color: #142842;
+    text-align: center;
+    text-shadow:
+      0 3px 0 #FFFFFF, 0 -3px 0 #FFFFFF, 3px 0 0 #FFFFFF, -3px 0 0 #FFFFFF,
+      2px 2px 0 #FFFFFF, -2px -2px 0 #FFFFFF, 2px -2px 0 #FFFFFF, -2px 2px 0 #FFFFFF,
+      0 7px 0 #9AE2FA,
+      0 14px 24px rgba(20, 62, 102, 0.12);
+  }
+  .footer {
+    margin: 0;
+    font-size: 36px;
+    font-weight: 900;
+    color: #1E3A5F;
+    text-align: center;
+    letter-spacing: 0.01em;
+  }
+
+  .canvas { padding: 44px 48px 40px; }
+  .h1 { font-size: 62px; }
+  .modes {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 18px;
+  }
+  .mode {
+    background: rgba(255,255,255,0.95);
+    border-radius: 22px;
+    padding: 16px 20px;
+    border: 3px solid #AEE2F8;
+    box-shadow: 0 8px 20px rgba(18,56,94,0.09);
+    text-align: center;
+  }
+  .mode-pill {
+    display: inline-block;
+    padding: 4px 18px;
+    border-radius: 999px;
+    font-size: 26px; font-weight: 900; color: #FFFFFF;
+    margin-bottom: 8px;
+  }
+  .m-del { background: #DC2626; }
+  .m-loc { background: #0284C7; }
+  .m-res { background: #7C3AED; }
+  .mode-desc { font-size: 21px; font-weight: 700; color: #36506E; line-height: 1.3; }
+
+  .compare {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+  }
+  .gm-card {
+    flex: 1;
+    background: rgba(255,255,255,0.94);
+    border: 3px solid #AEE2F8;
+    border-radius: 28px;
+    padding: 20px 22px 24px;
+    display: flex; flex-direction: column; align-items: center; gap: 14px;
+    box-shadow: 0 14px 30px rgba(18,56,94,0.12);
+  }
+  .gm-card.after {
+    border-color: #34D399;
+    box-shadow: 0 14px 32px rgba(22,184,107,0.16);
+  }
+  .gm-label {
+    font-size: 30px; font-weight: 900; padding: 6px 26px; border-radius: 999px;
+  }
+  .gm-label.before { background: #E2EEF6; color: #1E3A5F; }
+  .gm-label.after { background: #DCFCE7; color: #166534; }
+  .gm-wrap {
+    position: relative;
+    width: 390px; height: 390px;
+    border-radius: 50%;
+    background: #FFFFFF;
+    padding: 6px;
+    box-shadow: 0 12px 26px rgba(18,56,94,0.18);
+  }
+  .gm-wrap img { width: 100%; height: 100%; display: block; border-radius: 50%; }
+  .gm-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .gm-sub { font-size: 22px; font-weight: 700; color: #36506E; }
+
+  .arrow-col {
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+    flex-shrink: 0;
+  }
+  .delta-pill {
+    background: #16B86B; color: #FFFFFF;
+    font-size: 28px; font-weight: 900;
+    padding: 8px 18px; border-radius: 999px;
+    box-shadow: 0 6px 14px rgba(22,184,107,0.3);
+    white-space: nowrap;
+  }
+
+  .bar-card {
+    width: 100%;
+    background: rgba(255,255,255,0.96);
+    border: 3px solid #96DCF6;
+    border-radius: 20px;
+    padding: 12px 16px;
+    box-shadow: 0 10px 24px rgba(18,56,94,0.11);
+  }
+  .bar-card img {
+    width: 100%;
+    height: auto;
+    display: block;
+    border-radius: 10px;
+  }
+  .footer { font-size: 33px; }
+</style>
+</head>
+<body>
+<div class="canvas">
+  <div class="glow"></div>
+  <h1 class="h1 z2">ビルド時だけ適用・メニューもスッキリ</h1>
+
+  <div class="modes z2">
+    <div class="mode">
+      <div class="mode-pill m-del">削除 (0b)</div>
+      <div class="mode-desc">同期 0 bit ＋ 専用メニューも<br>ビルド時に自動で非表示</div>
+    </div>
+    <div class="mode">
+      <div class="mode-pill m-loc">自分だけ (0b)</div>
+      <div class="mode-desc">同期 0 bit で自分の画面だけ<br>動く（他プレイヤーへ非同期）</div>
+    </div>
+    <div class="mode">
+      <div class="mode-pill m-res">bit縮小 (実験)</div>
+      <div class="mode-desc">Int / Float を 2〜8 bit へ縮小<br>※ VRChat SDK 3.10.6+ 対応</div>
+    </div>
+  </div>
+
+  <div class="compare z2">
+    <div class="gm-card">
+      <div class="gm-label before">適用前</div>
+      <div class="gm-wrap">
+        <img src="../assets_sub/gm_before.png" alt="適用前メニュー" />
+        <svg class="gm-overlay" viewBox="0 0 390 390">
+          <circle cx="88" cy="164" r="49" fill="none" stroke="#F43F5E" stroke-width="5" stroke-dasharray="8 5"/>
+          <circle cx="195" cy="316" r="47" fill="none" stroke="#F43F5E" stroke-width="5" stroke-dasharray="8 5"/>
+        </svg>
+      </div>
+      <div class="gm-sub">使わない「Option」「おひげ」を選択</div>
+    </div>
+
+    <div class="arrow-col">
+      <div class="delta-pill">-7 bit</div>
+      <svg width="78" height="62" viewBox="0 0 78 62" fill="none">
+        <path d="M6 31 H58 M42 13 L64 31 L42 49" stroke="#142842" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </div>
+
+    <div class="gm-card after">
+      <div class="gm-label after">ビルド適用後</div>
+      <div class="gm-wrap">
+        <img src="../assets_sub/gm_after.png" alt="適用後メニュー" />
+      </div>
+      <div class="gm-sub">不要なメニューごと消えてスッキリ</div>
+    </div>
+  </div>
+
+  <div class="bar-card z2">
+    <img src="../assets_sub/ui_s4_after_bar.png" alt="実機 bit 削減バー" />
+  </div>
+
+  <p class="footer z2">元アセットは変更なし・コンポーネントを外せばすぐ元通り</p>
+</div>
+</body>
+</html>

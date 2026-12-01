@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<title>ExParam Manager - BOOTH Sub 02 Features (1200x1200)</title>
+<style>
+
+  @font-face {
+    font-family: 'ZenMaru';
+    src: url('../assets/fonts/ZenMaruGothic-Bold.ttf') format('truetype');
+    font-weight: 700;
+    font-display: block;
+  }
+  @font-face {
+    font-family: 'ZenMaru';
+    src: url('../assets/fonts/ZenMaruGothic-Black.ttf') format('truetype');
+    font-weight: 900;
+    font-display: block;
+  }
+  @font-face {
+    font-family: 'NotoSansJP';
+    src: url('../assets/fonts/NotoSansJP-VF.ttf') format('truetype');
+    font-weight: 100 900;
+    font-display: block;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    width: 1200px; height: 1200px; overflow: hidden;
+    font-family: 'ZenMaru', 'Zen Maru Gothic', sans-serif;
+    color: #142842;
+    background: #F0FAFF;
+  }
+  .canvas {
+    position: relative;
+    width: 1200px; height: 1200px;
+    padding: 52px 58px 46px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    background: linear-gradient(148deg, #F0FAFF 0%, #E0F5FF 50%, #E4FBF1 100%);
+  }
+  .glow {
+    position: absolute;
+    top: 52%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 980px; height: 980px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(255,255,255,0.78) 0%, rgba(122,224,252,0.22) 56%, transparent 74%);
+    pointer-events: none;
+  }
+  .z2 { position: relative; z-index: 2; }
+  .h1 {
+    margin: 0;
+    font-size: 68px;
+    font-weight: 900;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    color: #142842;
+    text-align: center;
+    text-shadow:
+      0 3px 0 #FFFFFF, 0 -3px 0 #FFFFFF, 3px 0 0 #FFFFFF, -3px 0 0 #FFFFFF,
+      2px 2px 0 #FFFFFF, -2px -2px 0 #FFFFFF, 2px -2px 0 #FFFFFF, -2px 2px 0 #FFFFFF,
+      0 7px 0 #9AE2FA,
+      0 14px 24px rgba(20, 62, 102, 0.12);
+  }
+  .footer {
+    margin: 0;
+    font-size: 36px;
+    font-weight: 900;
+    color: #1E3A5F;
+    text-align: center;
+    letter-spacing: 0.01em;
+  }
+
+  .cards {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 26px;
+  }
+  .card {
+    background: rgba(255, 255, 255, 0.94);
+    border: 3px solid #AEE2F8;
+    border-radius: 28px;
+    padding: 26px 36px;
+    display: flex;
+    align-items: center;
+    gap: 30px;
+    box-shadow: 0 12px 26px rgba(18, 56, 94, 0.10);
+  }
+  .icon-box {
+    width: 104px; height: 104px;
+    flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    color: #142842;
+  }
+  .divider {
+    width: 3px; height: 96px;
+    background: #C5E8F8;
+    border-radius: 3px;
+    flex-shrink: 0;
+  }
+  .card-text { display: flex; flex-direction: column; gap: 8px; }
+  .card-title { font-size: 40px; font-weight: 900; color: #142842; line-height: 1.15; }
+  .card-desc { font-size: 25px; font-weight: 700; color: #36506E; line-height: 1.35; }
+</style>
+</head>
+<body>
+<div class="canvas">
+  <div class="glow"></div>
+  <h1 class="h1 z2">ExParam Manager でできること</h1>
+
+  <div class="cards z2">
+    <div class="card">
+      <div class="icon-box">
+        <svg viewBox="0 0 96 96" width="84" height="84" fill="none">
+          <rect x="10" y="18" width="76" height="18" rx="9" stroke="currentColor" stroke-width="4.5"/>
+          <rect x="14" y="22" width="38" height="10" rx="5" fill="#16B86B"/>
+          <rect x="54" y="22" width="16" height="10" rx="4" fill="#E84656"/>
+          <rect x="10" y="48" width="76" height="12" rx="6" stroke="currentColor" stroke-width="4"/>
+          <rect x="14" y="51.5" width="30" height="5" rx="2.5" fill="#38BDF8"/>
+          <rect x="46" y="51.5" width="20" height="5" rx="2.5" fill="#60A5FA"/>
+          <rect x="68" y="51.5" width="12" height="5" rx="2.5" fill="#A78BFA"/>
+          <rect x="10" y="70" width="52" height="10" rx="5" stroke="currentColor" stroke-width="4"/>
+        </svg>
+      </div>
+      <div class="divider"></div>
+      <div class="card-text">
+        <div class="card-title">消費 bit をパッと見える化</div>
+        <div class="card-desc">256 bit バーと Prefab 別色分けグラフで重い衣装・ギミックが一目瞭然</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="icon-box">
+        <svg viewBox="0 0 96 96" width="84" height="84" fill="none">
+          <circle cx="48" cy="48" r="36" stroke="currentColor" stroke-width="4.5"/>
+          <circle cx="48" cy="48" r="14" stroke="currentColor" stroke-width="4"/>
+          <path d="M48 12 V34 M48 62 V84 M12 48 H34 M62 48 H84" stroke="currentColor" stroke-width="3.6"/>
+          <path d="M22.5 22.5 L38 38 M58 58 L73.5 73.5 M73.5 22.5 L58 38 M38 58 L22.5 73.5" stroke="currentColor" stroke-width="3.2" opacity="0.55"/>
+          <path d="M62 48 A14 14 0 0 1 48 62 L48 84 A36 36 0 0 0 84 48 Z" fill="#E84656" opacity="0.32"/>
+        </svg>
+      </div>
+      <div class="divider"></div>
+      <div class="card-text">
+        <div class="card-title">ExMenu ホイールで直感操作</div>
+        <div class="card-desc">VRChat と同じ円メニューから、右クリックや複数選択でまとめて削減</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="icon-box">
+        <svg viewBox="0 0 96 96" width="84" height="84" fill="none">
+          <circle cx="42" cy="42" r="24" stroke="currentColor" stroke-width="4.5"/>
+          <line x1="60" y1="60" x2="82" y2="82" stroke="currentColor" stroke-width="6" stroke-linecap="round"/>
+          <path d="M32 36 H52 M32 45 H48" stroke="#0EA5E9" stroke-width="4.5" stroke-linecap="round"/>
+          <circle cx="72" cy="24" r="10" fill="#F59E0B" opacity="0.22" stroke="#D97706" stroke-width="3.5"/>
+          <path d="M72 19 V25 M72 28.5 V29.5" stroke="#D97706" stroke-width="3.5" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div class="divider"></div>
+      <div class="card-text">
+        <div class="card-title">4 面の逆引き＆保護注意</div>
+        <div class="card-desc">メニュー・Animator・PhysBone・MA の参照箇所を自動検出して安全確認</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="icon-box">
+        <svg viewBox="0 0 96 96" width="84" height="84" fill="none">
+          <path d="M48 12 L78 24 V48 C78 67 65 80 48 86 C31 80 18 67 18 48 V24 Z" stroke="currentColor" stroke-width="4.5" stroke-linejoin="round"/>
+          <path d="M34 49 L44 59 L64 37" stroke="#16B86B" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div class="divider"></div>
+      <div class="card-text">
+        <div class="card-title">非破壊・NDMF 対応で安心</div>
+        <div class="card-desc">元アセットは変更せずビルド時だけ適用。外せばいつでも元通り</div>
+      </div>
+    </div>
+  </div>
+
+  <p class="footer z2">256 bit の壁を、納得しながら安全に軽くする</p>
+</div>
+</body>
+</html>

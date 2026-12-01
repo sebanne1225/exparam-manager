@@ -2,14 +2,8 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8" />
-<title>ExParam Manager - Opening 16:9 v2 (1920x1080)</title>
+<title>ExParam Manager - Opening 16:9 v4 (1920x1080)</title>
 <style>
-  @font-face {
-    font-family: 'ZenMaru';
-    src: url('../assets/fonts/ZenMaruGothic-Medium.ttf') format('truetype');
-    font-weight: 500;
-    font-display: block;
-  }
   @font-face {
     font-family: 'ZenMaru';
     src: url('../assets/fonts/ZenMaruGothic-Bold.ttf') format('truetype');
@@ -22,6 +16,12 @@
     font-weight: 900;
     font-display: block;
   }
+  @font-face {
+    font-family: 'NotoSansJP';
+    src: url('../assets/fonts/NotoSansJP-VF.ttf') format('truetype');
+    font-weight: 100 900;
+    font-display: block;
+  }
   * { box-sizing: border-box; }
   html, body {
     margin: 0;
@@ -30,387 +30,195 @@
     height: 1080px;
     overflow: hidden;
     font-family: 'ZenMaru', 'Zen Maru Gothic', sans-serif;
-    color: #14263E;
+    color: #142842;
     background: #F0FAFF;
   }
   .canvas {
     position: relative;
     width: 1920px;
     height: 1080px;
-    padding: 46px 64px;
+    padding: 46px 76px;
     display: flex;
     align-items: center;
-    gap: 44px;
-    background: linear-gradient(135deg, #F0FAFF 0%, #E0F4FE 50%, #E4FBF1 100%);
+    justify-content: space-between;
+    gap: 56px;
+    background: linear-gradient(135deg, #F0FAFF 0%, #E0F5FF 50%, #E4FBF1 100%);
   }
-  .dots-bg {
+  .glow-right {
     position: absolute;
-    inset: 0;
-    background-image: radial-gradient(rgba(255, 255, 255, 0.85) 2.4px, transparent 2.4px);
-    background-size: 30px 30px;
-    pointer-events: none;
-  }
-  .deco-cyan {
-    position: absolute;
-    top: -140px;
-    left: -100px;
-    width: 560px;
-    height: 560px;
+    top: 50%;
+    right: 60px;
+    transform: translateY(-50%);
+    width: 1040px;
+    height: 1040px;
     border-radius: 50%;
-    background: radial-gradient(circle, rgba(61, 199, 240, 0.28) 0%, transparent 70%);
+    background: radial-gradient(circle, rgba(255, 255, 255, 0.76) 0%, rgba(122, 224, 252, 0.25) 56%, transparent 74%);
     pointer-events: none;
   }
-  .deco-mint {
-    position: absolute;
-    bottom: -140px;
-    right: -80px;
-    width: 640px;
-    height: 640px;
-    border-radius: 50%;
-    background: radial-gradient(circle, rgba(115, 242, 163, 0.34) 0%, transparent 70%);
-    pointer-events: none;
-  }
-  .deco-yellow {
-    position: absolute;
-    top: -80px;
-    right: 280px;
-    width: 360px;
-    height: 360px;
-    border-radius: 50%;
-    background: radial-gradient(circle, rgba(255, 214, 102, 0.26) 0%, transparent 70%);
-    pointer-events: none;
-  }
-
   .left-col, .right-col {
     position: relative;
     z-index: 2;
   }
-
-  /* 左カラム */
   .left-col {
-    flex: 0 0 1070px;
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-  }
-  .top-block {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-  .pill-row {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-  }
-  .pop-pill {
-    padding: 8px 24px;
-    border-radius: 999px;
-    font-size: 22px;
-    font-weight: 900;
-    box-shadow: 0 5px 14px rgba(20, 62, 102, 0.10);
-    white-space: nowrap;
-  }
-  .pop-pill.mint {
-    background: #DDFBEE;
-    border: 2.5px solid #17A864;
-    color: #0D633A;
-  }
-  .pop-pill.cyan {
-    background: #E2F7FF;
-    border: 2.5px solid #1DA6D9;
-    color: #0D5678;
-  }
-  .pop-pill.lavender {
-    background: #F2ECFF;
-    border: 2.5px solid #8D6BE8;
-    color: #462B8A;
-  }
-  .pop-pill.unity {
-    background: #1B293E;
-    border: 2.5px solid #63D6F7;
-    color: #E8F7FF;
-  }
-
-  .title {
-    margin: 2px 0 0;
-    font-size: 118px;
-    font-weight: 900;
-    line-height: 1.02;
-    letter-spacing: -0.02em;
-    color: #14263E;
-    text-shadow:
-      0 3px 0 #FFFFFF,
-      0 -3px 0 #FFFFFF,
-      3px 0 0 #FFFFFF,
-      -3px 0 0 #FFFFFF,
-      2px 2px 0 #FFFFFF,
-      -2px -2px 0 #FFFFFF,
-      2px -2px 0 #FFFFFF,
-      -2px 2px 0 #FFFFFF,
-      0 8px 0 #95E0FA,
-      0 16px 28px rgba(20, 62, 102, 0.15);
-  }
-  .subtitle {
-    margin: 0;
-    font-size: 34px;
-    font-weight: 700;
-    color: #1A4B78;
-  }
-
-  /* 実機 UI カード（Before/After + 2 列 Prefab グラフ） */
-  .ui-card {
-    background: rgba(255, 255, 255, 0.97);
-    border: 3px solid #96E0FB;
-    border-radius: 28px;
-    padding: 18px 22px 20px;
-    box-shadow:
-      0 18px 42px rgba(26, 94, 148, 0.13),
-      0 5px 0 rgba(149, 224, 250, 0.55);
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
-  .ui-card-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-  .ui-card-label {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font-size: 24px;
-    font-weight: 900;
-    color: #14365C;
-  }
-  .strip-dot {
-    width: 13px;
-    height: 13px;
-    border-radius: 50%;
-    background: #23B4E8;
-    box-shadow: 0 0 0 4px rgba(35, 180, 232, 0.22);
-  }
-  .impact-inline {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-  }
-  .impact-nums {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    font-weight: 900;
-  }
-  .num-before {
-    font-size: 44px;
-    line-height: 1;
-    color: #D46B15;
-  }
-  .num-arrow {
-    font-size: 32px;
-    color: #5C7B99;
-  }
-  .num-after {
-    font-size: 52px;
-    line-height: 1;
-    color: #0E9254;
-  }
-  .num-unit {
-    font-size: 24px;
-    color: #2A4B6C;
-  }
-  .delta-pill {
-    padding: 8px 20px;
-    border-radius: 999px;
-    background: linear-gradient(135deg, #18BA6E 0%, #109A58 100%);
-    color: #FFFFFF;
-    font-size: 27px;
-    font-weight: 900;
-    box-shadow: 0 5px 14px rgba(16, 154, 88, 0.24);
-  }
-
-  .dark-ui-frame {
-    background: #2C2F36;
-    border: 2px solid #B7E8FA;
-    border-radius: 18px;
-    padding: 14px 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 9px;
-  }
-  .bar-tag-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 4px;
-  }
-  .bar-tag {
-    display: inline-block;
-    padding: 2px 11px;
-    border-radius: 8px;
-    font-size: 16px;
-    font-weight: 900;
-  }
-  .bar-tag.before {
-    background: rgba(235, 146, 52, 0.22);
-    color: #FFB65C;
-    border: 1px solid rgba(255, 182, 92, 0.50);
-  }
-  .bar-tag.after {
-    background: rgba(74, 212, 134, 0.22);
-    color: #79F2A9;
-    border: 1px solid rgba(121, 242, 169, 0.50);
-  }
-  .bar-hint {
-    font-size: 16px;
-    font-weight: 700;
-    color: #C3D5E8;
-  }
-  .dark-ui-frame img {
-    width: 100%;
-    height: auto;
-    display: block;
-    border-radius: 5px;
-  }
-  .ui-divider {
-    height: 1px;
-    background: rgba(255, 255, 255, 0.14);
-    margin: 2px 0;
-  }
-
-  .bottom-pills {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-  }
-  .foot-pill {
-    padding: 10px 28px;
-    border-radius: 999px;
-    background: #FFFFFF;
-    border: 2.5px solid #8BD8F5;
-    color: #14263E;
-    font-size: 23px;
-    font-weight: 900;
-    box-shadow: 0 6px 16px rgba(20, 62, 102, 0.10);
-  }
-
-  /* 右カラム: 主役ホイール＋右クリック操作 */
-  .right-col {
     flex: 1;
     height: 100%;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 16px;
-    position: relative;
+    gap: 56px;
   }
-  .wheel-stage {
-    position: relative;
-    width: 620px;
+  .title {
+    margin: 0;
+    font-size: 152px;
+    font-weight: 900;
+    line-height: 1.03;
+    letter-spacing: -0.02em;
+    color: #142842;
+    text-align: center;
+    text-shadow:
+      0 4px 0 #FFFFFF,
+      0 -4px 0 #FFFFFF,
+      4px 0 0 #FFFFFF,
+      -4px 0 0 #FFFFFF,
+      3px 3px 0 #FFFFFF,
+      -3px -3px 0 #FFFFFF,
+      3px -3px 0 #FFFFFF,
+      -3px 3px 0 #FFFFFF,
+      0 10px 0 #9AE2FA,
+      0 20px 34px rgba(20, 62, 102, 0.15);
+  }
+  .bar-wrap {
+    width: 780px;
+    height: 82px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.96);
+    border: 3.5px solid #8FD9F6;
+    padding: 10px 12px;
+    box-shadow: 0 12px 28px rgba(18, 56, 94, 0.13);
     display: flex;
-    align-items: flex-start;
+    align-items: center;
+  }
+  .bar-track {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    border-radius: 999px;
+    background: #1A293B;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+  }
+  .seg-keep {
+    width: 70%;
+    height: 100%;
+    background: linear-gradient(90deg, #2AD182 0%, #16B86B 100%);
+    box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.28);
+    flex-shrink: 0;
+  }
+  .seg-reduced {
+    position: relative;
+    width: 16%;
+    height: 100%;
+    background-color: #E84656;
+    background-image: repeating-linear-gradient(
+      -45deg,
+      rgba(255, 255, 255, 0.20) 0px,
+      rgba(255, 255, 255, 0.20) 12px,
+      transparent 12px,
+      transparent 24px
+    );
+    border-left: 3px solid #FFFFFF;
+    border-right: 3px dashed rgba(255, 255, 255, 0.85);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .seg-reduced-label {
+    font-family: 'ZenMaru', sans-serif;
+    font-size: 29px;
+    font-weight: 900;
+    color: #FFFFFF;
+    letter-spacing: 0.04em;
+    text-shadow: 0 2px 6px rgba(110, 12, 22, 0.65);
+    white-space: nowrap;
+  }
+  .seg-free {
+    flex: 1;
+    height: 100%;
+  }
+
+  .right-col {
+    flex: 0 0 916px;
+    display: flex;
+    align-items: center;
     justify-content: center;
   }
-  .wheel-halo {
-    position: absolute;
-    top: -16px;
-    left: 50%;
-    transform: translateX(-50%);
-    width: 650px;
-    height: 650px;
+  .wheel-ring {
+    width: 916px;
+    height: 916px;
     border-radius: 50%;
-    background: rgba(255, 255, 255, 0.76);
-    border: 3px solid rgba(138, 218, 247, 0.85);
-    box-shadow:
-      0 26px 64px rgba(26, 94, 148, 0.16),
-      inset 0 0 40px rgba(61, 199, 240, 0.14);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.88);
+    box-shadow: 0 24px 48px rgba(18, 56, 94, 0.22);
   }
-  .wheel-hero {
+  .wheel-box {
     position: relative;
-    width: 620px;
-    height: auto;
-    display: block;
-    filter: drop-shadow(0 18px 34px rgba(20, 62, 102, 0.24));
+    width: 900px;
+    height: 900px;
+    border-radius: 50%;
+    overflow: hidden;
   }
-  .hero-caption {
-    padding: 10px 28px;
-    border-radius: 999px;
-    background: #EAFCF3;
-    border: 2.5px solid #24B873;
-    color: #0D633A;
-    font-size: 25px;
-    font-weight: 900;
-    box-shadow: 0 8px 20px rgba(17, 94, 58, 0.14);
+  .wheel-img {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .wheel-overlay {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
   }
 </style>
 </head>
 <body>
 <div class="canvas">
-  <div class="dots-bg"></div>
-  <div class="deco-cyan"></div>
-  <div class="deco-mint"></div>
-  <div class="deco-yellow"></div>
+  <div class="glow-right"></div>
 
   <div class="left-col">
-    <div class="top-block">
-      <div class="pill-row">
-        <div class="pop-pill unity">Unity Editor 拡張</div>
-        <div class="pop-pill mint">無料 / MIT License</div>
-        <div class="pop-pill cyan">NDMF 非破壊</div>
-        <div class="pop-pill lavender">VCC / VPM 対応</div>
-      </div>
-      <h1 class="title">ExParam Manager</h1>
-      <p class="subtitle">VRChat 同期パラメータを、見て・辿って・非破壊で軽くする</p>
-    </div>
-
-    <div class="ui-card">
-      <div class="ui-card-head">
-        <div class="ui-card-label"><span class="strip-dot"></span>衣装・ギミック別の消費 bit を一発で可視化</div>
-        <div class="impact-inline">
-          <div class="impact-nums">
-            <span class="num-before">245</span>
-            <span class="num-arrow">→</span>
-            <span class="num-after">173</span>
-            <span class="num-unit">/ 256b</span>
-          </div>
-          <div class="delta-pill">-72 bit 削減！</div>
+    <h1 class="title">ExParam<br />Manager</h1>
+    <div class="bar-wrap">
+      <div class="bar-track">
+        <div class="seg-keep"></div>
+        <div class="seg-reduced">
+          <span class="seg-reduced-label">◀ 削減</span>
         </div>
-      </div>
-      <div class="dark-ui-frame">
-        <div>
-          <div class="bar-tag-row">
-            <span class="bar-tag before">Before（上限ギリギリ）</span>
-            <span class="bar-hint">残り 11 bit</span>
-          </div>
-          <img src="../assets_v2/sync_bar_before.png" alt="削減前 245 / 256 bit" />
-        </div>
-        <div>
-          <div class="bar-tag-row">
-            <span class="bar-tag after">After（まとめて非破壊削減）</span>
-            <span class="bar-hint">残り 83 bit</span>
-          </div>
-          <img src="../assets_v2/sync_bar_after.png" alt="削減後 173 / 256 bit" />
-        </div>
-        <div class="ui-divider"></div>
-        <img src="../assets_v2/prefab_graph_narrow.png" alt="Prefab 別グラフ" />
+        <div class="seg-free"></div>
       </div>
     </div>
-
-    <div class="bottom-pills">
-      <div class="foot-pill">Unity 2022.3 / NDMF ・ コンポーネントを外すだけで元通り</div>
-    </div>
+    <p style="margin:0;font-family:ZenMaru,sans-serif;font-weight:900;font-size:46px;line-height:1.35;color:#1E3A5F;text-align:center">VRChat 同期パラメータを<br />見て・辿って・非破壊で軽くする</p>
   </div>
 
   <div class="right-col">
-    <div class="wheel-stage">
-      <div class="wheel-halo"></div>
-      <img class="wheel-hero" src="../assets_v2/wheel_rightclick.png" alt="ExMenu ホイール右クリック操作" />
+    <div class="wheel-ring">
+      <div class="wheel-box">
+        <img class="wheel-img" src="../assets_v3/wheel_real_v4_2slices_880.png" alt="ExParam Manager 実機ホイール（削減表示）" />
+        <svg class="wheel-overlay" viewBox="0 0 880 880" xmlns="http://www.w3.org/2000/svg">
+          <line x1="608" y1="673.0" x2="699" y2="673.0" stroke="#F6B2BA" stroke-width="3.6" stroke-linecap="round" />
+          <line x1="95"  y1="453.5" x2="167" y2="453.5" stroke="#F6B2BA" stroke-width="3.6" stroke-linecap="round" />
+
+          <text x="657.0" y="706.0" font-family="NotoSansJP, sans-serif" font-size="25" font-weight="700" fill="#6EF2A5" text-anchor="middle" dominant-baseline="central">6→0b</text>
+          <text x="132.5" y="489.0" font-family="NotoSansJP, sans-serif" font-size="25" font-weight="700" fill="#6EF2A5" text-anchor="middle" dominant-baseline="central">1→0b</text>
+
+          <text x="440.0" y="467.0" font-family="NotoSansJP, sans-serif" font-size="28" font-weight="700" fill="#6BEBFF" text-anchor="middle" dominant-baseline="central">39b → 32b</text>
+        </svg>
+      </div>
     </div>
-    <div class="hero-caption">右クリック・複数選択で 0b 化</div>
   </div>
 </div>
 </body>
