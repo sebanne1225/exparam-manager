@@ -62,7 +62,7 @@ namespace Sebanne.ExParamManager.Editor
         private int _sortModeIndex; // 0=BitCostDesc, 1=NameAsc, 2=RefCountAsc, 3=TypeOrder
         private string _selectedPrefabGroupKey = string.Empty;
         private bool _showPrefabGroups = true;
-        private int _prefabGroupSortMode; // 0=Hierarchy, 1=BitDesc
+        private int _prefabGroupSortMode = 1; // 0=Hierarchy, 1=BitDesc (既定: 消費bit順)
         private Vector2 _prefabLegendScroll;
         private bool _showReferencesSection;
         private bool _showActionGuide;
@@ -126,7 +126,7 @@ namespace Sebanne.ExParamManager.Editor
             wantsMouseMove = true;
             _leftPaneRatio = Mathf.Clamp(EditorPrefs.GetFloat(SplitterPrefKey, 0.56f), 0.35f, 0.78f);
             _topPaneRatio = Mathf.Clamp(EditorPrefs.GetFloat(TopPaneRatioPrefKey, 0.48f), 0.24f, 0.72f);
-            _prefabGroupSortMode = Mathf.Clamp(EditorPrefs.GetInt(PrefabGroupSortPrefKey, 0), 0, 1);
+            _prefabGroupSortMode = Mathf.Clamp(EditorPrefs.GetInt(PrefabGroupSortPrefKey, 1), 0, 1);
             _viewMode = (ViewMode)Mathf.Clamp(EditorPrefs.GetInt(ViewModePrefKey, (int)ViewMode.ExMenuWheel), 0, 1);
             EditorApplication.hierarchyChanged += OnHierarchyChanged;
             Undo.undoRedoPerformed += OnUndoRedo;
