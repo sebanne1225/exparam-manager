@@ -3,6 +3,7 @@
   "displayName": "ExParam Manager",
   "version": "0.1.0",
   "unity": "2022.3",
+  "license": "MIT",
   "description": "VRChat アバターの Expression Parameters を可視化・逆引きし、削除・非同期化・bit 幅縮小を非破壊で行う NDMF ツール",
   "documentationUrl": "https://github.com/sebanne1225/exparam-manager/blob/main/README.md",
   "changelogUrl": "https://github.com/sebanne1225/exparam-manager/blob/main/CHANGELOG.md",

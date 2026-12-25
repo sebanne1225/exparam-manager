@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<title>ExParam Manager - BOOTH Main Thumbnail v3 (1200x1200)</title>
+<style>
+  @font-face {
+    font-family: 'ZenMaru';
+    src: url('../assets/fonts/ZenMaruGothic-Bold.ttf') format('truetype');
+    font-weight: 700;
+    font-display: block;
+  }
+  @font-face {
+    font-family: 'ZenMaru';
+    src: url('../assets/fonts/ZenMaruGothic-Black.ttf') format('truetype');
+    font-weight: 900;
+    font-display: block;
+  }
+  @font-face {
+    font-family: 'NotoSansJP';
+    src: url('../assets/fonts/NotoSansJP-VF.ttf') format('truetype');
+    font-weight: 100 900;
+    font-display: block;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 1200px;
+    height: 1200px;
+    overflow: hidden;
+    font-family: 'ZenMaru', 'Zen Maru Gothic', sans-serif;
+    color: #142842;
+    background: #F0FAFF;
+  }
+  .canvas {
+    position: relative;
+    width: 1200px;
+    height: 1200px;
+    padding: 32px 36px 28px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    background: linear-gradient(148deg, #F0FAFF 0%, #E0F5FF 50%, #E4FBF1 100%);
+  }
+  .glow-center {
+    position: absolute;
+    top: 54%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 960px;
+    height: 960px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(255, 255, 255, 0.74) 0%, rgba(122, 224, 252, 0.24) 56%, transparent 74%);
+    pointer-events: none;
+  }
+  .header, .wheel-stage, .bar-wrap {
+    position: relative;
+    z-index: 2;
+  }
+  .header {
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .title {
+    margin: 0;
+    font-size: 122px;
+    font-weight: 900;
+    line-height: 1.0;
+    letter-spacing: -0.02em;
+    color: #142842;
+    white-space: nowrap;
+    text-shadow:
+      0 3px 0 #FFFFFF,
+      0 -3px 0 #FFFFFF,
+      3px 0 0 #FFFFFF,
+      -3px 0 0 #FFFFFF,
+      2px 2px 0 #FFFFFF,
+      -2px -2px 0 #FFFFFF,
+      2px -2px 0 #FFFFFF,
+      -2px 2px 0 #FFFFFF,
+      0 8px 0 #9AE2FA,
+      0 16px 28px rgba(20, 62, 102, 0.14);
+  }
+
+  .wheel-stage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .wheel-ring {
+    width: 866px;
+    height: 866px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.88);
+    box-shadow: 0 20px 40px rgba(18, 56, 94, 0.22);
+  }
+  .wheel-box {
+    position: relative;
+    width: 850px;
+    height: 850px;
+    border-radius: 50%;
+    overflow: hidden;
+  }
+  .wheel-img {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .wheel-overlay {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  /* 容量削減バー（緑：残る分 ＋ 赤斜線：減少分） */
+  .bar-wrap {
+    width: 1060px;
+    height: 76px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.96);
+    border: 3px solid #8FD9F6;
+    padding: 9px 11px;
+    box-shadow: 0 10px 24px rgba(18, 56, 94, 0.12);
+    display: flex;
+    align-items: center;
+  }
+  .bar-track {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    border-radius: 999px;
+    background: #1A293B;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+  }
+  .seg-keep {
+    width: 42%;
+    height: 100%;
+    background: linear-gradient(90deg, #2AD182 0%, #16B86B 100%);
+    box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.28);
+    flex-shrink: 0;
+  }
+  .seg-reduced {
+    position: relative;
+    width: 44%;
+    height: 100%;
+    background-color: #E84656;
+    background-image: repeating-linear-gradient(
+      -45deg,
+      rgba(255, 255, 255, 0.20) 0px,
+      rgba(255, 255, 255, 0.20) 11px,
+      transparent 11px,
+      transparent 22px
+    );
+    border-left: 3px solid #FFFFFF;
+    border-right: 3px dashed rgba(255, 255, 255, 0.85);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .seg-reduced-label {
+    font-family: 'ZenMaru', sans-serif;
+    font-size: 27px;
+    font-weight: 900;
+    color: #FFFFFF;
+    letter-spacing: 0.04em;
+    text-shadow: 0 2px 6px rgba(110, 12, 22, 0.65);
+    white-space: nowrap;
+  }
+  .seg-free {
+    flex: 1;
+    height: 100%;
+  }
+</style>
+</head>
+<body>
+<div class="canvas">
+  <div class="glow-center"></div>
+
+  <div class="header">
+    <h1 class="title">ExParam Manager</h1>
+  </div>
+
+  <div class="wheel-stage">
+    <div class="wheel-ring">
+      <div class="wheel-box">
+        <img class="wheel-img" src="../assets_v3/wheel_real_b2_reduced_880.png" alt="ExParam Manager 実機ホイール（削減表示）" />
+        <svg class="wheel-overlay" viewBox="0 0 880 880" xmlns="http://www.w3.org/2000/svg">
+          <line x1="668" y1="453.5" x2="824" y2="453.5" stroke="#F6B2BA" stroke-width="3.6" stroke-linecap="round" />
+          <line x1="608" y1="673.0" x2="699" y2="673.0" stroke="#F6B2BA" stroke-width="3.6" stroke-linecap="round" />
+          <line x1="95"  y1="453.5" x2="167" y2="453.5" stroke="#F6B2BA" stroke-width="3.6" stroke-linecap="round" />
+
+          <text x="746.5" y="489.0" font-family="NotoSansJP, sans-serif" font-size="25" font-weight="700" fill="#6EF2A5" text-anchor="middle" dominant-baseline="central">16→0b</text>
+          <text x="657.0" y="706.0" font-family="NotoSansJP, sans-serif" font-size="25" font-weight="700" fill="#6EF2A5" text-anchor="middle" dominant-baseline="central">6→0b</text>
+          <text x="132.5" y="489.0" font-family="NotoSansJP, sans-serif" font-size="25" font-weight="700" fill="#6EF2A5" text-anchor="middle" dominant-baseline="central">1→0b</text>
+          <text x="222.0" y="272.0" font-family="NotoSansJP, sans-serif" font-size="25" font-weight="700" fill="#6EF2A5" text-anchor="middle" dominant-baseline="central">8→2b</text>
+
+          <text x="440.0" y="467.0" font-family="NotoSansJP, sans-serif" font-size="28" font-weight="700" fill="#6BEBFF" text-anchor="middle" dominant-baseline="central">39b → 10b</text>
+        </svg>
+      </div>
+    </div>
+  </div>
+
+  <div class="bar-wrap">
+    <div class="bar-track">
+      <div class="seg-keep"></div>
+      <div class="seg-reduced">
+        <span class="seg-reduced-label">◀ 削減</span>
+      </div>
+      <div class="seg-free"></div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

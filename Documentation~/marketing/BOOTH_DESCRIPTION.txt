@@ -1,0 +1,92 @@
+VRChat アバターの 256 bit 同期パラメータを可視化・逆引きし、使わない項目を非破壊で削減できる NDMF ツールです。
+
+衣装やギミックを増やして「どれがどれだけ bit を食っているのか分からない」「消したら壊れそうで怖い」という時に、重い原因をグラフで見つけて、VRChat と同じ円メニューから安全に軽くできます。
+元のアバターや元アセット（Expression Parameters / Menu / Animator）には一切変更を加えません。コンポーネントを外せばいつでも元通りに戻せます。
+
+◆こんな時に（想定用途）◆
+
+・衣装やギミックを増やしたら 256 bit 上限がカツカツになった
+・どの衣装・ギミックが何 bit 消費しているか一目で知りたい
+・使わないメニューやギミックを、元データを壊さずに減らしたい
+・消す前に「どこで使われているパラメータか」を確認して納得してから削りたい
+
+◆できること◆
+
+・消費 bit をパッと見える化：256 bit バー（変更前→変更後プレビュー）と、Prefab 別の色分けグラフ（既定：消費bit順／Hierarchy順 切替可）で重い衣装・ギミックを一目で把握できます
+・ExMenu ホイールで直感操作：VRChat の Action Menu と同じ円メニューから各項目・サブメニューの消費 bit を確認でき、右クリック即操作や Ctrl+クリック／Shift+クリックの複数選択で「まとめて削除」「まとめて自分だけ」を指定できます
+・4 面の逆引き＆保護注意：メニュー・Animator（Transition / BlendTree / State / ParameterDriver）・PhysBone / Contact・Modular Avatar の参照箇所を自動検出して安全確認できます
+・非破壊の削減操作 3 種（NDMF ビルド時適用）：
+  - 削除 (0b)：ビルド時にパラメータを除去し、専用メニュー項目も自動で非表示にします（空になったサブメニューも自動で隠します）
+  - 自分だけ (0b)：他プレイヤーへの同期を OFF にして 0 bit 化します（自分の画面ではそのまま動きます）
+  - bit縮小 (実験)：Int / Float を 2〜8 bit へ縮小します（※VRChat SDK 3.10.6 以降対応）
+・元のアバターや元アセットには直接変更を加えません（NDMF がビルド時のクローン上で処理し、コンポーネント自体は自動除外されます）
+
+◆使い方（最短 3 ステップ）◆
+
+① VCC / VPM から『ExParam Manager』を導入し、Unity メニューバーの Tools → Sebanne → ExParam Manager からウィンドウを開く
+　（アバタールートの Add Component → ExParam Manager → ExParam Manager からも追加できます）
+② 色分けグラフ（消費bit順）で重い衣装・ギミックを見つけ、「ExMenu ホイール」または「パラメーター一覧」から使わない項目に「削除 (0b)」「自分だけ (0b)」「bit縮小 (実験)」を指定する
+③ いつも通りアップロード！（NDMF がビルド時に非破壊で適用し、NDMF Build Console に結果サマリを出力します）
+
+◆VCC / VPM 導入方法（推奨）◆
+
+VCC（または ALCOM）の Settings → Packages → Add Repository から以下の URL を追加してください。
+https://sebanne1225.github.io/sebanne-listing/index.json
+
+追加後、パッケージ一覧から『ExParam Manager』を導入できます。
+一覧ページ（※VCC追加先ではありません）:
+https://sebanne1225.github.io/sebanne-listing/
+
+◆対応範囲・注意事項◆
+
+・Modular Avatar は任意連携です。未導入環境でもコンパイル・動作します
+・「bit縮小 (実験)」（2〜8 bit）は VRChat SDK 3.10.6 以降で有効です。VRChat 2 クライアント間の同期挙動は未検証の実験的機能として提供しています（SDK 3.10.5 以下では「削除 (0b)」「自分だけ (0b)」が使えます）
+・VRCFury 等、ビルド時に動的生成されるパラメータは編集画面の一覧には表示されません（ビルド後の NDMF Build Console で最終合計 bit を確認できます）
+・Modular Avatar の internalParameter は初版では可視化・逆引きのみ対応しています（変更操作は今後のアップデートで対応予定）
+・ModularAvatarSyncParameterSequence 併用時は PC / Quest 同期ズレを防ぐため、既定で同期列変更を安全ブロックします（詳細設定から解除可能）
+・「削除 (0b)」で除去したパラメータは同期対象から外れるため、Saved（アバター間の状態保存）も失われます（defaultValue は Animator 初期値へ書き戻されます）
+・判断に迷う項目や保護注意が付いた項目は「そのまま」にしておくのが安全です
+・詳しい仕様や制限事項は GitHub の README をご確認ください
+
+◆動作確認環境◆
+
+・Unity 2022.3
+・VRChat Avatars SDK 3.5.0 以降（bit縮小は 3.10.6 以降）
+・NDMF 1.5.4 以降（VCC 経由で自動解決されます）
+・Modular Avatar 1.11.2 以降（任意・未導入でも動作）
+・検証済み組み合わせ例：
+  - VRChat SDK 3.10.6 / NDMF 1.15.1 / Modular Avatar 1.19.0
+  - VRChat SDK 3.10.5 / NDMF 1.14.8 / Modular Avatar 1.18.7
+  - VRChat SDK 3.7.1 / NDMF 1.5.4 / Modular Avatar 1.10.3
+
+◆内容物◆
+
+・BOOTH 版：導入案内テキスト一式（00_README_FIRST.txt / 01_VCC_INSTALL.txt / 02_QUICKSTART.txt）＋ LICENSE
+・ツール本体は VCC / VPM 経由で無料で導入できます
+（※無料でご利用いただけます。BOOTH の無料版・支援版の内容は同じで、オフライン導入案内一式を同梱しています。ツール本体は VCC / VPM から導入してください）
+
+◆更新履歴◆
+
+v0.1.0（2026/12/01）
+・初回リリース（Prefab 別色分けグラフ、ExMenu ホイール、4 面逆引き、NDMF 非破壊 2 パス削減）
+
+◆ライセンス・GitHub・クレジット◆
+
+MIT License（無保証 / 現状のまま提供）
+GitHub: https://github.com/sebanne1225/exparam-manager
+
+関連ツール（敬称略）:
+・NDMF / Modular Avatar：bd_ https://github.com/bdunderscore/ndmf
+
+サムネイル・紹介画像内の使用素材（敬称略）:
+・アバター：シフォン／あまとうさぎ https://booth.pm/ja/items/5354471
+・メガネ：Cherry Glass／はるさめ雑貨店 https://booth.pm/ja/items/6690324
+・天使の輪と羽：Halo & FairyWings／MAYBE's Booth
+・おひげ：ぼよよん！のび～～～るおひげ／はりずぉんのおみせ https://booth.pm/ja/items/5065424
+・ゴースト：追従おばけちゃん／かるみゃ糖 https://booth.pm/ja/items/6068491
+
+◆お問い合わせ◆
+
+不具合報告・ご要望は GitHub Issues、BOOTH メッセージ、または X までお気軽にどうぞ！
+「このアバターで動かなかった」「こういう機能がほしい」といったご連絡も大歓迎です。
+よくわからなかったらとりあえずご一報だけでもお気軽に！
